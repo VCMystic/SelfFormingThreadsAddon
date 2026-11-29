@@ -1,0 +1,5 @@
+[
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 12, "name": "M3 pilot profile", "body_name": "Stock"}},
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 2, "corner": [0, 0, -4], "name": "M3 pilot profile (2)", "body_name": "Neighbor", "operation": "new"}},
+  {"command": "solid.box", "params": {"length": 2, "width": 2, "height": 2, "corner": [35, 0, 0], "name": "M3 self-forming pilot hole", "body_name": "Spare", "operation": "new"}}
+]

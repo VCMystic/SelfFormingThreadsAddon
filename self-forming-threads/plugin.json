@@ -1,13 +1,14 @@
 {
   "id": "self-forming-threads",
   "name": "Self-Forming Threads",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "Cut three-rib pilot holes, shank clearance, counterbores, and countersinks with editable automatic sizing.",
   "min_host_version": "0.51.2",
   "capabilities": ["commands@0.2", "dialog@0.1"],
   "runtime": {
     "module": "self-forming-threads.wasm",
     "commands": [
+      "document.inspect",
       "model.faces",
       "inspect.classify_points",
       "inspect.measure",

@@ -1,0 +1,18 @@
+{
+  "entry": "pilot-hole",
+  "design": "named-features.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}]
+  },
+  "expect": {
+    "reply": {"result": {"size": "M3", "hole_count": 1}},
+    "model": {
+      "body_count": 3,
+      "bodies": [
+        {"name": "Stock", "closed": true, "volume_mm3": 7144.25845572},
+        {"name": "Neighbor", "volume_mm3": 1200},
+        {"name": "Spare", "volume_mm3": 8}
+      ]
+    }
+  }
+}

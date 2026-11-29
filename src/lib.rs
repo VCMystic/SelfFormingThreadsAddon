@@ -1,6 +1,6 @@
 wit_bindgen::generate!({ path: "wit", world: "command-dialog-plugin" });
 
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::num::NonZeroU32;
 
 use craft::plugin::commands;
@@ -342,6 +342,44 @@ struct PointClassifications {
     results: Vec<ClassifiedPoint>,
 }
 
+struct FeatureNames(BTreeSet<String>);
+
+impl FeatureNames {
+    fn read() -> Result<Self, PluginError> {
+        #[derive(Deserialize)]
+        struct Feature {
+            name: String,
+        }
+
+        #[derive(Deserialize)]
+        struct Document {
+            timeline: Vec<Feature>,
+        }
+
+        let document: Document = read(
+            "document.inspect",
+            json!({"timeline": "summary", "bodies": false}),
+        )?;
+        Ok(Self(
+            document
+                .timeline
+                .into_iter()
+                .map(|feature| feature.name.to_ascii_lowercase())
+                .collect(),
+        ))
+    }
+
+    fn reserve(&mut self, name: String) -> String {
+        let mut candidate = name.clone();
+        let mut suffix = 2;
+        while !self.0.insert(candidate.to_ascii_lowercase()) {
+            candidate = format!("{name} ({suffix})");
+            suffix += 1;
+        }
+        candidate
+    }
+}
+
 #[derive(Deserialize)]
 struct Plane {
     origin: [f64; 3],
@@ -472,8 +510,6 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     let head = head_seat
         .as_ref()
         .map_or(HeadRecess::default(), |seat| seat.recess);
-    let before = body_volume(&pick.body)?;
-    let (profile, plane) = create_sketch(pick, &format!("{label} pilot profile"))?;
     let head_sets_lead_start = !outward_clearance && head.depth > clearance_depth;
     let lead_start = if head_sets_lead_start {
         head.depth
@@ -499,6 +535,9 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             )
         });
     }
+    let before = body_volume(&pick.body)?;
+    let mut names = FeatureNames::read()?;
+    let (profile, plane) = create_sketch(pick, &names.reserve(format!("{label} pilot profile")))?;
 
     // Put one rib toward the build plate when the hole axis is horizontal.
     let down = [-plane.x_dir[2], -plane.y_dir[2]];
@@ -528,7 +567,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     let lead = if settings.lead > 0.0 {
         Some(circle_sketch(
             pick,
-            &format!("{label} lead-in profile"),
+            &names.reserve(format!("{label} lead-in profile")),
             &centers,
             relief,
         )?)
@@ -538,7 +577,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     let clearance = if inward_clearance || outward_clearance {
         Some(circle_sketch(
             pick,
-            &format!("{label} bolt clearance profile"),
+            &names.reserve(format!("{label} bolt clearance profile")),
             &centers,
             clearance_diameter / 2.0,
         )?)
@@ -549,19 +588,23 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     if let Some(seat) = &head_seat {
         let (sketch, points) = create_head_points(
             seat.face,
-            &format!("{label} head recess centers"),
+            &names.reserve(format!("{label} head recess centers")),
             &settings.center,
             seat.centers[0],
         )?;
         // Start the recess on the intact face before the shank and pilot open it.
+        let purpose = if head.angle.is_some() {
+            "countersink"
+        } else {
+            "bolt head recess"
+        };
         let mut cut = json!({
             "sketch": sketch, "points": points, "type": "simple",
-            "name": format!("{label} bolt head recess"), "targets": [seat.face.body],
+            "name": names.reserve(format!("{label} {purpose}")), "targets": [seat.face.body],
             "diameter": head.diameter, "depth": format!("{} mm", head.depth),
         });
         if let Some(angle) = head.angle {
             cut["type"] = json!("countersink");
-            cut["name"] = json!(format!("{label} countersink"));
             cut["diameter"] = json!(opening_diameter);
             cut["cs_diameter"] = json!(head.diameter);
             cut["cs_angle"] = json!(angle);
@@ -569,10 +612,15 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         cut_feature("solid.hole", cut, head.depth_field())?;
     }
 
+    let purpose = if count == 1 {
+        "self-forming pilot hole"
+    } else {
+        "self-forming pilot holes"
+    };
     let mut cut = json!({
         "sketch": profile,
         "profiles": profiles.iter().map(|curves| json!({"curves": curves})).collect::<Vec<_>>(),
-        "name": if count == 1 { format!("{label} self-forming pilot hole") } else { format!("{label} self-forming pilot holes") },
+        "name": names.reserve(format!("{label} {purpose}")),
         "operation": "cut",
         "direction": plane.inward(outward),
         "targets": [pick.body],
@@ -589,7 +637,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             cut_feature(
                 "solid.extrude",
                 json!({
-                    "sketch": sketch, "name": format!("{label} bolt clearance"), "operation": "cut",
+                    "sketch": sketch, "name": names.reserve(format!("{label} bolt clearance")), "operation": "cut",
                     "profiles": profiles, "direction": inward,
                     "distance": format!("{clearance_depth} mm"), "targets": [pick.body],
                 }),
@@ -605,7 +653,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             cut_feature(
                 "solid.extrude",
                 json!({
-                    "sketch": sketch, "name": format!("{label} bolt clearance above"), "operation": "cut",
+                    "sketch": sketch, "name": names.reserve(format!("{label} bolt clearance above")), "operation": "cut",
                     "profiles": profiles, "direction": direction,
                     "through_all": true, "targets": clearance_bodies,
                 }),
@@ -625,7 +673,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         cut_feature(
             "solid.extrude",
             json!({
-                "sketch": sketch, "name": format!("{label} screw lead-in"), "operation": "cut",
+                "sketch": sketch, "name": names.reserve(format!("{label} screw lead-in")), "operation": "cut",
                 "profiles": profiles, "direction": direction, "distance": format!("{} mm", settings.lead),
                 "start_offset": format!("{offset} mm"), "taper": taper, "targets": [pick.body],
             }),
