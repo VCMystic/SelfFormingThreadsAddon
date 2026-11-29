@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "self-forming-threads",
+  "name": "Self-Forming Threads",
+  "kind": "plugin",
+  "version": "0.3.0",
+  "licence": "CC0-1.0",
+  "min_app_version": "0.51.2",
+  "summary": "Cut three-rib pilot holes so standard machine screws can form threads in FDM prints.",
+  "description": "Place up to 24 blind or through pilot holes from sketch points. Choose metric, UNC, UNF, or custom sizes and adjust the fit, tapered lead-in, and rib rotation.",
+  "category": "generators",
+  "tags": ["3d-printing", "fasteners", "threads"],
+  "permissions": ["commands:inspect", "commands:model", "commands:sketch", "commands:solid"],
+  "files": [
+    {"asset": "self-forming-threads-0.3.0.zip", "role": "package"},
+    {"path": "docs/screenshots/Screenshot 2026-11-29 130532.png", "role": "image"},
+    {"path": "docs/screenshots/Screenshot 2026-11-29 130733.png", "role": "image"}
+  ]
+}

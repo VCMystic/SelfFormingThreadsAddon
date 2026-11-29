@@ -91,4 +91,8 @@ The build compiles the WebAssembly component, runs the SolidCraft plugin tests, 
 - The plugin manifest defines the dialog, preset list, and permitted SolidCraft commands. [plugin.json](self-forming-threads/plugin.json)
 - The test cases exercise the plugin on a stock design generated from a SolidCraft command script. [Test cases and fixture](self-forming-threads/tests)
 
-The vendored WIT interface comes from [SolidCraft v0.51.2](https://github.com/tangency-labs/solidcraft/blob/v0.51.2/crates/craft-plugin/wit/plugin.wit) and retains the upstream MIT and Apache 2.0 licenses in `wit/`.
+## License
+
+The original plugin code is dedicated to the public domain under CC0 1.0 Universal. You can use, modify, and share it for personal or commercial purposes without credit. [License text](LICENSE) · [Creative Commons CC0 deed](https://creativecommons.org/publicdomain/zero/1.0/)
+
+The vendored WIT interface retains the upstream MIT and Apache 2.0 licenses in `wit/`. [SolidCraft v0.51.2 interface](https://github.com/tangency-labs/solidcraft/blob/v0.51.2/crates/craft-plugin/wit/plugin.wit)
