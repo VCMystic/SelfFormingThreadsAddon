@@ -8,7 +8,7 @@ I take no credit, this plugin was developed with GPT 6.2 in OpenAI Codex
 
 Requires **SolidCraft desktop 0.51.2 or newer**. If you cloned the repository, [build the installation ZIP](#build-and-test) first.
 
-Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.8.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
+Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.8.1.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
 
 ## Cut pilot holes
 

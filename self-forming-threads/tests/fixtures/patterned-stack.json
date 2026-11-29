@@ -1,0 +1,8 @@
+[
+  {"command": "solid.box", "params": {"length": 60, "width": 40, "height": 12, "name": "Base", "body_name": "Base"}},
+  {"command": "solid.box", "params": {"length": 60, "width": 40, "height": 2, "corner": [0, 0, 13], "name": "Cover", "body_name": "Cover", "operation": "new"}},
+  {"command": "sketch.create", "params": {"name": "Bolt layout", "plane": {"origin": [0, 0, 12], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+  {"command": "sketch.point", "params": {"id": "bolt", "point": [5, 5]}},
+  {"command": "sketch.pattern.rectangular", "params": {"entities": ["bolt"], "count": 6, "spacing": 10, "count2": 4, "spacing2": 10, "dir": [1, 0], "dir2": [0, 1]}},
+  {"command": "sketch.finish", "params": {}}
+]

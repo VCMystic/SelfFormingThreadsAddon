@@ -7,7 +7,7 @@ use craft::plugin::commands;
 use craft::plugin::types::{FieldFailure, PluginError};
 use exports::craft::plugin::dialog_provider;
 use exports::craft::plugin::entry::Guest;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 const HEAD_DIAMETER_ALLOWANCE: f64 = 0.4;
@@ -292,6 +292,54 @@ struct BodyPick {
 struct PointPick {
     sketch: u64,
     id: String,
+}
+
+#[derive(Deserialize)]
+struct SketchPoint {
+    id: String,
+    world: Option<[f64; 3]>,
+}
+
+#[derive(Deserialize)]
+struct SketchPoints {
+    points: Vec<SketchPoint>,
+}
+
+#[derive(Deserialize)]
+struct SketchPlane {
+    world_plane: Option<Plane>,
+}
+
+#[derive(Deserialize)]
+struct ModelFace {
+    index: u64,
+    name: String,
+    plane_normal: Option<[f64; 3]>,
+}
+
+#[derive(Deserialize)]
+struct ModelFaces {
+    faces: Vec<ModelFace>,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum PointClass {
+    Inside,
+    Outside,
+    On,
+}
+
+#[derive(Deserialize)]
+struct ClassifiedPoint {
+    class: PointClass,
+    face: Option<String>,
+    normal: Option<[f64; 3]>,
+}
+
+#[derive(Deserialize)]
+struct PointClassifications {
+    results: Vec<ClassifiedPoint>,
 }
 
 #[derive(Deserialize)]
@@ -647,20 +695,22 @@ fn resolve_centers(
     for point in picks {
         let sketch = match sketches.entry(point.sketch) {
             Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => {
-                entry.insert(run("sketch.inspect", json!({"sketch": point.sketch}))?)
-            }
+            Entry::Vacant(entry) => entry.insert(read::<SketchPoints>(
+                "sketch.inspect",
+                json!({"sketch": point.sketch}),
+            )?),
         };
-        let world = sketch["points"]
-            .as_array()
-            .and_then(|points| points.iter().find(|p| p["id"].as_str() == Some(&point.id)))
-            .map(|point| &point["world"])
-            .unwrap_or(&Value::Null);
-        let center: [f64; 3] = decode(
-            world,
-            "center",
-            "Pick existing 2D sketch points on the entry face.",
-        )?;
+        let center = sketch
+            .points
+            .iter()
+            .find(|selected| selected.id == point.id)
+            .and_then(|selected| selected.world)
+            .ok_or_else(|| {
+                invalid(
+                    "center",
+                    "Pick existing 2D sketch points on the entry face.",
+                )
+            })?;
         if centers.iter().any(|other| {
             let delta = std::array::from_fn(|axis| center[axis] - other[axis]);
             dot(delta, delta) < 1e-12
@@ -703,38 +753,42 @@ fn cross(x: [f64; 3], y: [f64; 3]) -> [f64; 3] {
 }
 
 fn planar_face(pick: &FacePick, field: &str) -> Result<(String, [f64; 3]), PluginError> {
-    let faces = run("model.faces", json!({"body": pick.body}))?;
-    let face = faces["faces"]
-        .as_array()
-        .and_then(|faces| {
-            faces
-                .iter()
-                .find(|face| face["index"].as_u64() == Some(pick.index))
-        })
+    let faces: ModelFaces = read("model.faces", json!({"body": pick.body}))?;
+    let face = faces
+        .faces
+        .into_iter()
+        .find(|face| face.index == pick.index)
         .ok_or_else(|| invalid(field, "Pick the face again."))?;
-    let name = decode(&face["name"], field, "Pick the face again.")?;
-    let normal = decode(
-        &face["plane_normal"],
-        field,
-        "Pick a flat face for the hole.",
-    )?;
-    Ok((name, normal))
+    let normal = face
+        .plane_normal
+        .ok_or_else(|| invalid(field, "Pick a flat face for the hole."))?;
+    Ok((face.name, normal))
+}
+
+fn classify_points(
+    body: &str,
+    face: Option<&str>,
+    points: &[[f64; 3]],
+) -> Result<Vec<ClassifiedPoint>, PluginError> {
+    #[derive(Serialize)]
+    struct Query<'a> {
+        body: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        face: Option<&'a str>,
+        points: &'a [[f64; 3]],
+    }
+    Ok(
+        read::<PointClassifications>("inspect.classify_points", Query { body, face, points })?
+            .results,
+    )
 }
 
 fn points_on_face(body: &str, face: &str, centers: &[[f64; 3]]) -> bool {
-    run(
-        "inspect.classify_points",
-        json!({"body": body, "face": face, "points": centers}),
-    )
-    .is_ok_and(|classifications| {
-        classifications["results"]
-            .as_array()
-            .is_some_and(|results| {
-                results.len() == centers.len()
-                    && results
-                        .iter()
-                        .all(|point| point["class"] == "on" && point["face"] == face)
-            })
+    classify_points(body, Some(face), centers).is_ok_and(|results| {
+        results.len() == centers.len()
+            && results
+                .iter()
+                .all(|point| point.class == PointClass::On && point.face.as_deref() == Some(face))
     })
 }
 
@@ -799,15 +853,11 @@ fn create_sketch(pick: &FacePick, name: &str) -> Result<(u64, Plane), PluginErro
         "face",
         "SolidCraft did not return a sketch ID.",
     )?;
-    let sketch = run("sketch.inspect", json!({"sketch": id}))?;
-    Ok((
-        id,
-        decode(
-            &sketch["world_plane"],
-            "face",
-            "SolidCraft did not return the sketch plane.",
-        )?,
-    ))
+    let sketch: SketchPlane = read("sketch.inspect", json!({"sketch": id}))?;
+    let plane = sketch
+        .world_plane
+        .ok_or_else(|| invalid("face", "SolidCraft did not return the sketch plane."))?;
+    Ok((id, plane))
 }
 
 fn circle_sketch(
@@ -816,13 +866,23 @@ fn circle_sketch(
     centers: &[[f64; 3]],
     radius: f64,
 ) -> Result<(u64, Plane, Vec<Value>), PluginError> {
+    #[derive(Serialize)]
+    struct Circle<'a> {
+        id: &'a str,
+        center: [f64; 2],
+        radius: f64,
+    }
     let (sketch, plane) = create_sketch(pick, name)?;
     let mut circles = Vec::with_capacity(centers.len());
     for (index, &center) in centers.iter().enumerate() {
         let id = format!("mouth{}", hole_suffix(index));
-        run(
+        call(
             "sketch.circle.center",
-            json!({"id": id, "center": plane.project(center), "radius": radius}),
+            Circle {
+                id: &id,
+                center: plane.project(center),
+                radius,
+            },
         )?;
         circles.push(id);
     }
@@ -867,11 +927,11 @@ fn create_head_points(
             "SolidCraft could not place every head recess center.",
         ));
     }
-    run(
+    call(
         "sketch.constraint.fix",
         json!({"entities": points, "fixed": true}),
     )?;
-    run("sketch.finish", json!({}))?;
+    call("sketch.finish", json!({}))?;
     Ok((sketch, points))
 }
 
@@ -894,13 +954,11 @@ fn ribs_present(
             }));
         }
     }
-    let report = run(
-        "inspect.classify_points",
-        json!({"body": body, "points": points}),
-    )?;
-    Ok(report["results"].as_array().is_some_and(|results| {
-        results.len() == points.len() && results.iter().all(|point| point["class"] == "inside")
-    }))
+    let results = classify_points(body, None, &points)?;
+    Ok(results.len() == points.len()
+        && results
+            .iter()
+            .all(|point| point.class == PointClass::Inside))
 }
 
 fn shoulder_points(
@@ -1082,13 +1140,11 @@ fn fit_head_depth(
             radius,
             depth + backing,
         ));
-        let report = run(
-            "inspect.classify_points",
-            json!({"body": body, "points": points}),
-        )?;
-        Ok(report["results"].as_array().is_some_and(|results| {
-            results.len() == points.len() && results.iter().all(|point| point["class"] == "inside")
-        }))
+        let results = classify_points(body, None, &points)?;
+        Ok(results.len() == points.len()
+            && results
+                .iter()
+                .all(|point| point.class == PointClass::Inside))
     };
     if target >= 0.1 {
         if has_backing(target)? {
@@ -1150,18 +1206,15 @@ fn check_head_seat(
             1.0,
         )
     };
-    let report = run(
-        "inspect.classify_points",
-        json!({"body": body, "points": points}),
-    )?;
-    if !report["results"].as_array().is_some_and(|results| {
-        results.len() == points.len()
-            && results.iter().all(|point| {
-                point["class"] == "on"
-                    && serde_json::from_value::<[f64; 3]>(point["normal"].clone())
-                        .is_ok_and(|normal| (dot(normal, outward) - normal_component).abs() < 1e-8)
-            })
-    }) {
+    let results = classify_points(body, None, &points)?;
+    if results.len() != points.len()
+        || !results.iter().all(|point| {
+            point.class == PointClass::On
+                && point
+                    .normal
+                    .is_some_and(|normal| (dot(normal, outward) - normal_component).abs() < 1e-8)
+        })
+    {
         return Err(invalid(
             recess.depth_field(),
             if recess.angle.is_some() {
@@ -1181,6 +1234,13 @@ fn draw_profile(
     rotation: f64,
     index: usize,
 ) -> Result<Vec<String>, PluginError> {
+    #[derive(Serialize)]
+    struct Arc<'a> {
+        id: &'a str,
+        start: [f64; 2],
+        through: [f64; 2],
+        end: [f64; 2],
+    }
     // Narrow shallow ribs so the tip is always inside the chord between its ends.
     let half_width = ((relief + tip) / (2.0 * relief))
         .acos()
@@ -1211,9 +1271,14 @@ fn draw_profile(
             ),
         ];
         for (id, start, through, end) in arcs {
-            run(
+            call(
                 "sketch.arc.three_point",
-                json!({"id": id, "start": start, "through": through, "end": end}),
+                Arc {
+                    id: &id,
+                    start,
+                    through,
+                    end,
+                },
             )?;
             ids.push(id);
         }
@@ -1230,7 +1295,7 @@ fn hole_suffix(index: usize) -> String {
 }
 
 fn finish_sketch(ids: &[impl serde::Serialize], count: usize) -> Result<(), PluginError> {
-    run(
+    call(
         "sketch.constraint.fix",
         json!({"entities": ids, "fixed": true}),
     )?;
@@ -1280,7 +1345,17 @@ fn body_volume(body: &str) -> Result<f64, PluginError> {
 }
 
 fn run(command: &str, params: Value) -> Result<Value, PluginError> {
-    let reply = commands::run(command, &params.to_string())?;
+    read(command, params)
+}
+
+fn call(command: &str, params: impl Serialize) -> Result<String, PluginError> {
+    let params = serde_json::to_string(&params)
+        .map_err(|error| PluginError::Trap(format!("Invalid {command} arguments: {error}")))?;
+    commands::run(command, &params)
+}
+
+fn read<T: DeserializeOwned>(command: &str, params: impl Serialize) -> Result<T, PluginError> {
+    let reply = call(command, params)?;
     serde_json::from_str(&reply)
         .map_err(|error| PluginError::Trap(format!("Invalid {command} reply: {error}")))
 }

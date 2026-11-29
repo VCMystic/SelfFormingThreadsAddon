@@ -1,0 +1,40 @@
+{
+  "entry": "pilot-hole",
+  "design": "patterned-stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [5, 5, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Cover"}],
+    "clearance_depth": 3,
+    "head_face": [{"type": "face", "body": "Cover", "index": 0, "point": [5, 5, 15]}],
+    "center": [
+      {"type": "external_sketch_point", "sketch": 3, "id": "bolt"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p1"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p2"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p3"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p4"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p5"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p6"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p7"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p8"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p9"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p10"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p11"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p12"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p13"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p14"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p15"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p16"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p17"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p18"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p19"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p20"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p21"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p22"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "p23"}
+    ]
+  },
+  "expect": {
+    "reply": {"result": {"hole_count": 24, "head_depth_mm": 1.47734375, "head_diameter_mm": 5.9}},
+    "model": {"body_count": 2, "bodies": [{"name": "Base", "closed": true}, {"name": "Cover", "closed": true}]}
+  }
+}
