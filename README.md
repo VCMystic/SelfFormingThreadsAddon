@@ -8,7 +8,7 @@ I take no credit, this plugin was developed with GPT 6.2 in OpenAI Codex
 
 Requires **SolidCraft desktop 0.51.2 or newer**. If you cloned the repository, [build the installation ZIP](#build-and-test) first.
 
-Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.4.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
+Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.5.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
 
 ## Cut pilot holes
 
@@ -26,7 +26,7 @@ For exact placement or a batch, create and finish a 2D sketch with points on the
 
    ![One center sketch point selected with an M3 blind-hole preview](docs/screenshots/Screenshot%202026-11-29%20130316.png)
 
-4. Choose **Metric** or **Imperial** under **Thread system**, then set the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body. Set **Clearance depth** if the screw should slide freely through part of the hole before reaching the ribs.
+4. Choose **Metric** or **Imperial** under **Thread system**, then set the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body. For stacked parts or a smooth bore above the ribs, see [Bolt clearance](#bolt-clearance).
 5. Use **Rib rotation** to orient the profile if needed. At zero rotation, one rib points toward −Z projected onto the entry face. On a horizontal face, it points along the sketch X axis.
 6. Check the orange **Preview** and click **Run**. The plugin adds native sketches and cut features to the timeline. One undo reverses the batch.
 
@@ -74,7 +74,11 @@ The default 0.60 mm lead-in tapers into the ribs. With a clearance bore, the tap
 
 ### Bolt clearance
 
-**Clearance depth** cuts a smooth bore from the entry face down to the threaded area. Leave it at zero for a pilot hole that starts at the face. **Clearance diameter** defaults to the adjusted relief diameter plus 0.30 mm when set to zero. Enter a diameter to fit a specific fastener or print tolerance.
+**Clearance depth** cuts a smooth bore from the entry face into the pilot-hole body. Leave it at zero for a pilot hole that starts at the face.
+
+To drill mating parts in place, pick the entry face on the body that should hold the threads. Then use **Clearance bodies above** to select the separate bodies on the screw-entry side of that face. The plugin cuts round through-holes in those bodies at the same centers as the pilot holes, including across gaps. If the entry face is covered, hold the left mouse button over the stack and pick the entry face from **Select Other**. [SolidCraft selection controls](https://github.com/tangency-labs/solidcraft/blob/v0.51.2/docs/control-protocol.md#ui)
+
+**Clearance diameter** applies to both cuts. Zero uses the adjusted relief diameter plus 0.30 mm. Enter a diameter to fit a specific fastener or print tolerance.
 
 For a blind hole, **Blind depth** is the total cut depth from the entry face. A 3 mm clearance depth in an 8 mm blind hole leaves 5 mm for the lead-in and ribs. For a through hole, set the clearance depth so the part still has material for all three ribs below the transition.
 
@@ -95,7 +99,7 @@ The build compiles the WebAssembly component, runs the SolidCraft plugin tests, 
 
 - The Rust plugin resolves pick locations and creates the SolidCraft sketches and cuts. [src/lib.rs](src/lib.rs)
 - The plugin manifest defines the dialog, preset list, and permitted SolidCraft commands. [plugin.json](self-forming-threads/plugin.json)
-- The test cases exercise the plugin on a stock design generated from a SolidCraft command script. [Test cases and fixture](self-forming-threads/tests)
+- The test cases exercise the plugin on designs generated from SolidCraft command scripts. [Test cases and fixtures](self-forming-threads/tests)
 
 ## License
 

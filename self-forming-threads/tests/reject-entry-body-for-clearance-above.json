@@ -1,0 +1,9 @@
+{
+  "entry": "pilot-hole",
+  "design": "stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [8, 7, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Base"}]
+  },
+  "expect": {"error": "invalid_input", "message": "Pick separate bodies above the entry face"}
+}

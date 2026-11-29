@@ -3,3 +3,4 @@
 /dist/
 /self-forming-threads/self-forming-threads.wasm
 /self-forming-threads/tests/stock.sc*
+/self-forming-threads/tests/stack.sc*

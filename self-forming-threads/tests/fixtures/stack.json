@@ -1,0 +1,11 @@
+[
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 12, "name": "Base", "body_name": "Base"}},
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 2, "corner": [0, 0, 12], "name": "Cover", "body_name": "Cover", "operation": "new"}},
+  {"command": "solid.box", "params": {"length": 15, "width": 20, "height": 2, "corner": [0, 0, 16], "name": "Spacer", "body_name": "Spacer", "operation": "new"}},
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 2, "corner": [0, 0, 20], "name": "Unselected", "body_name": "Unselected", "operation": "new"}},
+  {"command": "sketch.create", "params": {"name": "Hole centers", "plane": {"origin": [0, 0, 12], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+  {"command": "sketch.point", "params": {"id": "left", "point": [8, 7]}},
+  {"command": "sketch.point", "params": {"id": "right", "point": [20, 7]}},
+  {"command": "sketch.constraint.fix", "params": {"entities": ["left", "right"], "fixed": true}},
+  {"command": "sketch.finish", "params": {}}
+]

@@ -1,0 +1,20 @@
+{
+  "entry": "pilot-hole",
+  "design": "stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [8, 7, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Cover"}]
+  },
+  "expect": {
+    "reply": {"result": {"hole_count": 1, "clearance_depth_mm": 0, "clearance_diameter_mm": 3.5}},
+    "model": {
+      "body_count": 4,
+      "bodies": [
+        {"name": "Base", "closed": true, "volume_mm3": 7144.25845572},
+        {"name": "Cover", "closed": true, "volume_mm3": 1180.757745},
+        {"name": "Spacer", "volume_mm3": 600},
+        {"name": "Unselected", "volume_mm3": 1200}
+      ]
+    }
+  }
+}

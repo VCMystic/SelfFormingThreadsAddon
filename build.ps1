@@ -20,8 +20,10 @@ try {
     & $WasmTools component new 'target/wasm32-unknown-unknown/release/self_forming_threads.wasm' -o $componentPath
     if ($LASTEXITCODE -ne 0) { throw 'Component build failed.' }
 
-    solidcraft-cli run "$package/tests/fixtures/stock.json" --param-check strict --save "$package/tests/stock.sc" --quiet
-    if ($LASTEXITCODE -ne 0) { throw 'Test design build failed.' }
+    foreach ($fixture in 'stock', 'stack') {
+        solidcraft-cli run "$package/tests/fixtures/$fixture.json" --param-check strict --save "$package/tests/$fixture.sc" --quiet
+        if ($LASTEXITCODE -ne 0) { throw "Test design build failed for $fixture." }
+    }
     solidcraft-cli plugin test $package --require-cases
     if ($LASTEXITCODE -ne 0) { throw 'Plugin tests failed.' }
 

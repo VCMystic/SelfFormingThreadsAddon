@@ -22,6 +22,7 @@ struct Settings {
     through: bool,
     depth: f64,
     clearance_depth: f64,
+    clearance_bodies: Vec<BodyPick>,
     clearance_diameter: f64,
     lead: f64,
     rotation: f64,
@@ -40,6 +41,7 @@ impl Default for Settings {
             through: false,
             depth: 8.0,
             clearance_depth: 0.0,
+            clearance_bodies: Vec::new(),
             clearance_diameter: 0.0,
             lead: 0.6,
             rotation: 0.0,
@@ -111,6 +113,11 @@ struct FacePick {
 }
 
 #[derive(Deserialize)]
+struct BodyPick {
+    name: String,
+}
+
+#[derive(Deserialize)]
 struct PointPick {
     sketch: u64,
     id: String,
@@ -168,9 +175,22 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         ));
     }
     let clearance_depth = settings.clearance_depth;
+    let clearance_bodies: Vec<_> = settings
+        .clearance_bodies
+        .iter()
+        .map(|body| body.name.as_str())
+        .collect();
+    if clearance_bodies.contains(&pick.body.as_str()) {
+        return Err(invalid(
+            "clearance_bodies",
+            "Pick separate bodies above the entry face for the upward clearance cut.",
+        ));
+    }
+    let inward_clearance = clearance_depth > 0.0;
+    let outward_clearance = !clearance_bodies.is_empty();
     let rib_start = clearance_depth + settings.lead;
     if !settings.through && rib_start >= settings.depth {
-        return Err(if clearance_depth > 0.0 {
+        return Err(if inward_clearance {
             invalid(
                 "clearance_depth",
                 "The clearance and lead-in must leave room for ribs within the blind hole depth.",
@@ -182,7 +202,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             )
         });
     }
-    let clearance_diameter = if clearance_depth == 0.0 {
+    let clearance_diameter = if !inward_clearance && !outward_clearance {
         0.0
     } else if settings.clearance_diameter == 0.0 {
         relief_diameter + 0.3
@@ -272,7 +292,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     } else {
         None
     };
-    let clearance = if clearance_depth > 0.0 {
+    let clearance = if inward_clearance || outward_clearance {
         Some(circle_sketch(
             pick,
             &format!("{label} bolt clearance profile"),
@@ -296,13 +316,34 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     } else {
         cut["distance"] = json!(format!("{} mm", settings.depth));
     }
-    let feature = cut_solid(cut)?;
+    let feature = cut_solid(cut, "face")?;
     if let Some((sketch, cut_plane, profiles)) = clearance {
-        cut_solid(json!({
-            "sketch": sketch, "name": format!("{label} bolt clearance"), "operation": "cut",
-            "profiles": profiles, "direction": cut_plane.inward(outward),
-            "distance": format!("{clearance_depth} mm"), "targets": [pick.body],
-        }))?;
+        let inward = cut_plane.inward(outward);
+        if inward_clearance {
+            cut_solid(
+                json!({
+                    "sketch": sketch, "name": format!("{label} bolt clearance"), "operation": "cut",
+                    "profiles": profiles, "direction": inward,
+                    "distance": format!("{clearance_depth} mm"), "targets": [pick.body],
+                }),
+                "face",
+            )?;
+        }
+        if outward_clearance {
+            let direction = if inward == "negative" {
+                "positive"
+            } else {
+                "negative"
+            };
+            cut_solid(
+                json!({
+                    "sketch": sketch, "name": format!("{label} bolt clearance above"), "operation": "cut",
+                    "profiles": profiles, "direction": direction,
+                    "through_all": true, "targets": clearance_bodies,
+                }),
+                "clearance_bodies",
+            )?;
+        }
     }
     if let Some((sketch, lead_plane, profiles)) = lead {
         // End the cone inside the pilot opening so it blends out before the cone floor.
@@ -313,13 +354,16 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         } else {
             clearance_depth
         };
-        cut_solid(json!({
-            "sketch": sketch, "name": format!("{label} screw lead-in"), "operation": "cut",
-            "profiles": profiles, "direction": direction, "distance": format!("{} mm", settings.lead),
-            "start_offset": format!("{offset} mm"), "taper": taper, "targets": [pick.body],
-        }))?;
+        cut_solid(
+            json!({
+                "sketch": sketch, "name": format!("{label} screw lead-in"), "operation": "cut",
+                "profiles": profiles, "direction": direction, "distance": format!("{} mm", settings.lead),
+                "start_offset": format!("{offset} mm"), "taper": taper, "targets": [pick.body],
+            }),
+            "face",
+        )?;
     }
-    if clearance_depth > 0.0 {
+    if inward_clearance {
         let probe_depth = if settings.through {
             rib_start + 0.01
         } else {
@@ -574,13 +618,22 @@ fn finish_sketch(ids: &[impl serde::Serialize], count: usize) -> Result<(), Plug
     Ok(())
 }
 
-fn cut_solid(params: Value) -> Result<Value, PluginError> {
+fn cut_solid(params: Value, field: &str) -> Result<Value, PluginError> {
     let feature = run("solid.extrude", params)?;
     if feature["created_bodies"]
         .as_array()
         .is_some_and(|bodies| !bodies.is_empty())
     {
-        return Err(invalid("face", "The hole would split the selected body."));
+        return Err(invalid(field, "The cut would split a selected body."));
+    }
+    if feature["removed_bodies"]
+        .as_array()
+        .is_some_and(|bodies| !bodies.is_empty())
+    {
+        return Err(invalid(
+            field,
+            "The cut would remove a selected body entirely.",
+        ));
     }
     Ok(feature)
 }

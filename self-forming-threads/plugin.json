@@ -1,8 +1,8 @@
 {
   "id": "self-forming-threads",
   "name": "Self-Forming Threads",
-  "version": "0.4.0",
-  "description": "Cut three-rib pilot holes with optional bolt clearance so machine screws can form their own threads in FDM prints.",
+  "version": "0.5.0",
+  "description": "Cut three-rib pilot holes for FDM prints and add aligned bolt clearance holes through stacked bodies.",
   "min_host_version": "0.51.2",
   "capabilities": ["commands@0.2"],
   "runtime": {
@@ -136,13 +136,17 @@
             "clearance_depth": {
               "type": "number", "title": "Clearance depth", "unit": "mm", "default": 0,
               "minimum": 0, "maximum": 200,
-              "description": "Depth of the smooth bore above the ribs, measured from the entry face. Set to zero to skip it."
+              "description": "Depth of the smooth bore into the pilot-hole body, measured from the entry face. Set to zero to skip it."
+            },
+            "clearance_bodies": {
+              "type": "array", "title": "Clearance bodies above",
+              "description": "Pick separate bodies to cut through on the screw-entry side of the entry face.",
+              "x-solidcraft-selection": {"version": 1, "accept": ["body"]}
             },
             "clearance_diameter": {
               "type": "number", "title": "Clearance diameter", "unit": "mm", "default": 0,
               "minimum": 0, "maximum": 50,
-              "description": "Diameter of the smooth bore. Set to zero for the pilot relief diameter plus 0.30 mm.",
-              "x-solidcraft-visible-when": {"not": {"field": "clearance_depth", "eq": 0}}
+              "description": "Diameter for both clearance cuts. Set to zero for the pilot relief diameter plus 0.30 mm."
             },
             "lead": {
               "type": "number", "title": "Lead-in depth", "unit": "mm", "default": 0.6,
