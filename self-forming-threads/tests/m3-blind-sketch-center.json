@@ -1,0 +1,19 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [12, 10, 12]}],
+    "center": [{"type": "external_sketch_point", "sketch": 3, "id": "pilot-center"}]
+  },
+  "expect": {
+    "reply": {"result": {"body": "Stock", "relief_diameter_mm": 3.2, "rib_tip_diameter_mm": 2.4, "through": false}},
+    "model": {
+      "body_count": 2,
+      "total": {"volume_mm3": 8344.25845572},
+      "bodies": [
+        {"name": "Stock", "closed": true, "face_types": {"cylinder": 6, "cone": 3}},
+        {"name": "Neighbor", "closed": true, "volume_mm3": 1200}
+      ]
+    }
+  }
+}

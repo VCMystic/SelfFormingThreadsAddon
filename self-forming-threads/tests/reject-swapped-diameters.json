@@ -1,0 +1,9 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [12, 10, 12]}],
+    "size": "Custom", "relief_diameter": 3.2, "tip_diameter": 3.3
+  },
+  "expect": {"error": "invalid_input", "message": "The rib-tip diameter must be at least"}
+}

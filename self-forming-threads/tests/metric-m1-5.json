@@ -1,0 +1,16 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "system": "Metric",
+    "size": "M1.5",
+    "depth": 3
+  },
+  "expect": {
+    "reply": {"result": {
+      "size": "M1.5", "hole_count": 1, "relief_diameter_mm": 1.7, "rib_tip_diameter_mm": 1.115
+    }},
+    "model": {"body_count": 2, "total": {"volume_mm3": 8394.42557765}}
+  }
+}

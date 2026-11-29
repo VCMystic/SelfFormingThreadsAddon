@@ -1,0 +1,10 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "system": "Imperial",
+    "size": "M3"
+  },
+  "expect": {"error": "invalid_input", "message": "is not an available choice"}
+}

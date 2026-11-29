@@ -1,0 +1,59 @@
+# Self-Forming Threads for SolidCraft
+
+Self-Forming Threads is a SolidCraft desktop plugin that cuts three-rib pilot holes in FDM-printed parts. A standard machine screw forms threads in the ribs on its first installation. The spaces between the ribs give displaced plastic room to move. The profile is based on Thomas Sanladerer’s self-forming thread design. [Video demonstration](https://www.youtube.com/watch?v=HgEEtk85rAY&t=309s) · [Companion article](https://toms3d.org/2025/01/14/a-better-way-to-add-threads-to-your-3d-prints/)
+
+I take no credit, this plugin was developed with GPT 6.2 in OpenAI Codex
+
+## Install
+
+Requires **SolidCraft desktop 0.51.2 or newer**. If you cloned the repository, [build the installation ZIP](#build-and-test) first.
+
+Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.3.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
+
+## Cut pilot holes
+
+1. From the Model tab’s Plugins menu, open **Self-Forming Threads → pilot-hole**.
+2. Pick one flat entry face. For exact placement or a batch of up to 24 holes, create 2D sketch points on that face, then select them under **Center sketch points**. Each selected point places a hole with the same settings. An empty list places one hole at the face click.
+3. Choose **Metric** or **Imperial** under **Thread system**, then choose the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body.
+4. Use **Rib rotation** to orient the profile if needed. At zero rotation, one rib points toward −Z projected onto the entry face. On a horizontal face, it points along the sketch X axis.
+5. Click **Run**. The plugin adds native sketches and cut features to the timeline. One undo reverses the batch.
+
+## Supported sizes
+
+- **Metric** shows 20 sizes from M1.5 × 0.35 to M12 × 1.75, with the pitch shown beside each diameter. [TR Fastenings metric tables](https://www.trfastenings.com/knowledge-base/thread-geometries/metric-coarse-standard) · [R&N special metric sizes](https://s33.sussextool.com/c/uploads/2022/07/RN-Catalog-2013.pdf) · [SFX micro sizes](https://sfxtec.com/micro-screws/)
+- **Imperial** shows 35 UNC and UNF choices, from #0-80 UNF through 3/4 inch. Each choice includes its threads per inch and series. [Walter threading compendium](https://cdn2.walter-tools.com/files/a5ea48ae-5fa6-0161-3cb3-0ac22248a0fb/52e83cdf-d0c3-4402-ba25-c66f1f4c29b5/technical-compendium-threading-2024-en.pdf)
+
+Hole dimensions are in millimeters for both systems. **Custom** is available in either list.
+
+### Starting dimensions
+
+| Screw | Relief diameter | Rib-tip diameter |
+| --- | ---: | ---: |
+| M3 | 3.20 mm | 2.40 mm |
+| M4 | 4.20 mm | 3.20 mm |
+| M5 | 5.20 mm | 4.00 mm |
+
+The relief diameter starts at the screw's nominal diameter plus 0.20 mm. The rib-tip diameter is the diameter of the circle tangent to the three rib tips. For the new presets it starts at the nominal diameter minus 1.10 times the pitch. M3, M4, and M5 use the original dimensions shown above. **Diameter adjustment** adds the same amount to both dimensions. Choose **Custom** to edit them independently.
+
+The default 0.60 mm lead-in tapers into the ribs. Set it to zero for the full rib profile at the entry. On thin parts, keep the lead-in shorter than the wall thickness so the screw has ribs to engage. A fixed-depth cut reaches the far side if the wall is thinner than the chosen depth.
+
+These presets are starting values. Fit and durability still need a test print with your filament, printer settings, hole orientation and screws. For a quick fit check, compare the default against a diameter adjustment of +0.15 mm on a scrap part printed in the same orientation.
+
+## Build and test
+
+With Rust, `wasm-tools`, and `solidcraft-cli` on your `PATH`, run these commands from the repository root in PowerShell 7.
+
+```powershell
+rustup target add wasm32-unknown-unknown
+pwsh -File ./build.ps1
+```
+
+The build compiles the WebAssembly component, runs the SolidCraft plugin tests, and validates the installation ZIP in `dist/`. The tests cover the hole geometry, batch placement, and rejected inputs.
+
+## Source layout
+
+- The Rust plugin resolves pick locations and creates the SolidCraft sketches and cuts. [src/lib.rs](src/lib.rs)
+- The plugin manifest defines the dialog, preset list, and permitted SolidCraft commands. [plugin.json](self-forming-threads/plugin.json)
+- The test cases exercise the plugin on a stock design generated from a SolidCraft command script. [Test cases and fixture](self-forming-threads/tests)
+
+The vendored WIT interface comes from [SolidCraft v0.51.2](https://github.com/tangency-labs/solidcraft/blob/v0.51.2/crates/craft-plugin/wit/plugin.wit) and retains the upstream MIT and Apache 2.0 licenses in `wit/`.

@@ -1,0 +1,12 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [12, 10, 12]}],
+    "center": [
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-center"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-close"}
+    ]
+  },
+  "expect": {"error": "invalid_input", "message": "Each hole must form a separate closed profile"}
+}

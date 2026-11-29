@@ -1,0 +1,23 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [12, 10, 12]}],
+    "center": [
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-center"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-right"},
+      {"type": "external_sketch_point", "sketch": 4, "id": "pilot-back"}
+    ]
+  },
+  "expect": {
+    "reply": {"result": {"body": "Stock", "hole_count": 3}},
+    "model": {
+      "body_count": 2,
+      "total": {"volume_mm3": 8232.77536717},
+      "bodies": [
+        {"name": "Stock", "closed": true, "face_types": {"cylinder": 18, "cone": 9}},
+        {"name": "Neighbor", "closed": true, "volume_mm3": 1200}
+      ]
+    }
+  }
+}

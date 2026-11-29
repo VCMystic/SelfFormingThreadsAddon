@@ -1,0 +1,152 @@
+{
+  "id": "self-forming-threads",
+  "name": "Self-Forming Threads",
+  "version": "0.3.0",
+  "description": "Cut a three-rib pilot hole so a machine screw can form its own thread in an FDM print.",
+  "min_host_version": "0.51.2",
+  "capabilities": ["commands@0.2"],
+  "runtime": {
+    "module": "self-forming-threads.wasm",
+    "commands": [
+      "model.faces",
+      "inspect.classify_points",
+      "inspect.measure",
+      "sketch.create",
+      "sketch.inspect",
+      "sketch.arc.three_point",
+      "sketch.circle.center",
+      "sketch.constraint.fix",
+      "sketch.finish",
+      "solid.extrude"
+    ],
+    "entries": [
+      {
+        "name": "pilot-hole",
+        "effect": "edit",
+        "input_schema": {
+          "type": "object",
+          "title": "Pilot Hole",
+          "additionalProperties": false,
+          "x-solidcraft-field-order": "declared",
+          "required": ["face"],
+          "properties": {
+            "face": {
+              "type": "array", "title": "Entry face", "minItems": 1, "maxItems": 1,
+              "description": "Pick the flat face that all holes start from. With no sketch points selected, the click sets the center.",
+              "x-solidcraft-selection": {"version": 1, "accept": ["face"]}
+            },
+            "center": {
+              "type": "array", "title": "Center sketch points", "maxItems": 24,
+              "description": "Pick up to 24 2D sketch points on the entry face. Each point places a hole with the same settings.",
+              "x-solidcraft-selection": {"version": 1, "accept": ["sketch_point"]}
+            },
+            "system": {
+              "type": "string", "title": "Thread system", "enum": ["Metric", "Imperial"], "default": "Metric"
+            },
+            "size": {
+              "type": "string", "title": "Screw size", "default": "M3",
+              "x-solidcraft-defaults": [
+                {"when": {"field": "system", "eq": "Metric"}, "value": "M3"},
+                {"when": {"field": "system", "eq": "Imperial"}, "value": "1/4-20 UNC"}
+              ],
+              "oneOf": [
+                {"const": "M1.5", "title": "M1.5 × 0.35", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M1.6", "title": "M1.6 × 0.35", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M1.7", "title": "M1.7 × 0.35", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M1.8", "title": "M1.8 × 0.35", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M2", "title": "M2 × 0.40", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M2.2", "title": "M2.2 × 0.45", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M2.5", "title": "M2.5 × 0.45", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M3", "title": "M3 × 0.50", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M3.5", "title": "M3.5 × 0.60", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M4", "title": "M4 × 0.70", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M4.5", "title": "M4.5 × 0.75", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M5", "title": "M5 × 0.80", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M5.5", "title": "M5.5 × 0.90", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M6", "title": "M6 × 1.00", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M7", "title": "M7 × 1.00", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M8", "title": "M8 × 1.25", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M9", "title": "M9 × 1.25", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M10", "title": "M10 × 1.50", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M11", "title": "M11 × 1.50", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "M12", "title": "M12 × 1.75", "x-solidcraft-when": {"not": {"field": "system", "eq": "Imperial"}}},
+                {"const": "#0-80 UNF", "title": "#0-80 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#1-64 UNC", "title": "#1-64 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#1-72 UNF", "title": "#1-72 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#2-56 UNC", "title": "#2-56 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#2-64 UNF", "title": "#2-64 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#3-48 UNC", "title": "#3-48 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#3-56 UNF", "title": "#3-56 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#4-40 UNC", "title": "#4-40 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#4-48 UNF", "title": "#4-48 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#5-40 UNC", "title": "#5-40 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#5-44 UNF", "title": "#5-44 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#6-32 UNC", "title": "#6-32 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#6-40 UNF", "title": "#6-40 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#8-32 UNC", "title": "#8-32 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#8-36 UNF", "title": "#8-36 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#10-24 UNC", "title": "#10-24 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#10-32 UNF", "title": "#10-32 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#12-24 UNC", "title": "#12-24 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "#12-28 UNF", "title": "#12-28 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "1/4-20 UNC", "title": "1/4-20 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "1/4-28 UNF", "title": "1/4-28 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "5/16-18 UNC", "title": "5/16-18 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "5/16-24 UNF", "title": "5/16-24 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "3/8-16 UNC", "title": "3/8-16 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "3/8-24 UNF", "title": "3/8-24 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "7/16-14 UNC", "title": "7/16-14 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "7/16-20 UNF", "title": "7/16-20 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "1/2-13 UNC", "title": "1/2-13 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "1/2-20 UNF", "title": "1/2-20 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "9/16-12 UNC", "title": "9/16-12 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "9/16-18 UNF", "title": "9/16-18 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "5/8-11 UNC", "title": "5/8-11 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "5/8-18 UNF", "title": "5/8-18 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "3/4-10 UNC", "title": "3/4-10 UNC", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "3/4-16 UNF", "title": "3/4-16 UNF", "x-solidcraft-when": {"field": "system", "eq": "Imperial"}},
+                {"const": "Custom", "title": "Custom"}
+              ]
+            },
+            "fit": {
+              "type": "number", "title": "Diameter adjustment", "unit": "mm", "default": 0,
+              "minimum": -0.15, "maximum": 0.6,
+              "description": "Adds to both preset diameters. Increase for a looser fit.",
+              "x-solidcraft-visible-when": {"not": {"field": "size", "eq": "Custom"}}
+            },
+            "relief_diameter": {
+              "type": "number", "title": "Relief diameter", "unit": "mm", "default": 3.2,
+              "minimum": 0.6, "maximum": 20,
+              "description": "Outer diameter of the spaces between the three ribs.",
+              "x-solidcraft-visible-when": {"field": "size", "eq": "Custom"}
+            },
+            "tip_diameter": {
+              "type": "number", "title": "Rib-tip diameter", "unit": "mm", "default": 2.4,
+              "minimum": 0.5, "maximum": 19.9,
+              "description": "Diameter of the circle tangent to the three rib tips.",
+              "x-solidcraft-visible-when": {"field": "size", "eq": "Custom"}
+            },
+            "through": {"type": "boolean", "title": "Through all", "default": false},
+            "depth": {
+              "type": "number", "title": "Blind depth", "unit": "mm", "default": 8,
+              "minimum": 0.2, "maximum": 200,
+              "x-solidcraft-visible-when": {"not": {"field": "through", "eq": true}}
+            },
+            "lead": {
+              "type": "number", "title": "Lead-in depth", "unit": "mm", "default": 0.6,
+              "minimum": 0, "maximum": 10,
+              "description": "Length of the tapered entrance. Set to zero to keep all three ribs at the face."
+            },
+            "rotation": {
+              "type": "number", "title": "Rib rotation", "unit": "deg", "default": 0,
+              "minimum": -180, "maximum": 180,
+              "description": "Adds rotation to the rib that points down in the entry plane when the hole is horizontal."
+            }
+          }
+        },
+        "slots": [{"kind": "ribbon", "name": "Model"}]
+      }
+    ],
+    "limits": {"fuel": 50000000, "memory_mib": 32, "deadline_ms": 5000}
+  }
+}

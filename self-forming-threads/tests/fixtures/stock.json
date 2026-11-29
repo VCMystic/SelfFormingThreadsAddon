@@ -1,0 +1,15 @@
+[
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 12, "name": "Stock", "body_name": "Stock"}},
+  {"command": "solid.box", "params": {"length": 30, "width": 20, "height": 2, "corner": [0, 0, -4], "name": "Neighbor", "body_name": "Neighbor", "operation": "new"}},
+  {"command": "sketch.create", "params": {"name": "Hole center", "plane": {"origin": [0, 0, 12], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+  {"command": "sketch.point", "params": {"id": "pilot-center", "point": [8, 7]}},
+  {"command": "sketch.point", "params": {"id": "pilot-right", "point": [20, 7]}},
+  {"command": "sketch.point", "params": {"id": "pilot-close", "point": [9, 7]}},
+  {"command": "sketch.constraint.fix", "params": {"entities": ["pilot-center", "pilot-right", "pilot-close"], "fixed": true}},
+  {"command": "sketch.finish", "params": {}},
+  {"command": "sketch.create", "params": {"name": "More hole centers", "plane": {"origin": [0, 0, 12], "x_dir": [1, 0, 0], "y_dir": [0, 1, 0]}}},
+  {"command": "sketch.point", "params": {"id": "pilot-back", "point": [23, 14]}},
+  {"command": "sketch.point", "params": {"id": "pilot-outside", "point": [-1, 7]}},
+  {"command": "sketch.constraint.fix", "params": {"entities": ["pilot-back", "pilot-outside"], "fixed": true}},
+  {"command": "sketch.finish", "params": {}}
+]

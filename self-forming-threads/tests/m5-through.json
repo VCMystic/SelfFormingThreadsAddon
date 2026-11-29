@@ -1,0 +1,16 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [20, 13, 12]}],
+    "size": "M5", "through": true, "fit": 0.2, "lead": 0, "rotation": 35
+  },
+  "expect": {
+    "reply": {"result": {"relief_diameter_mm": 5.4, "rib_tip_diameter_mm": 4.2, "through": true}},
+    "model": {
+      "body_count": 2,
+      "total": {"volume_mm3": 8158.51862857},
+      "bodies": [{"name": "Stock", "closed": true}, {"name": "Neighbor", "volume_mm3": 1200}]
+    }
+  }
+}

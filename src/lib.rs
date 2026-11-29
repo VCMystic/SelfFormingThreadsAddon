@@ -1,0 +1,499 @@
+wit_bindgen::generate!({ path: "wit", world: "command-plugin" });
+
+use std::collections::{BTreeMap, btree_map::Entry};
+use std::num::NonZeroU32;
+
+use craft::plugin::commands;
+use craft::plugin::types::{FieldFailure, PluginError};
+use exports::craft::plugin::entry::Guest;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct Settings {
+    face: Vec<FacePick>,
+    center: Vec<PointPick>,
+    system: ThreadSystem,
+    size: Option<String>,
+    fit: f64,
+    relief_diameter: f64,
+    tip_diameter: f64,
+    through: bool,
+    depth: f64,
+    lead: f64,
+    rotation: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            face: Vec::new(),
+            center: Vec::new(),
+            system: ThreadSystem::Metric,
+            size: None,
+            fit: 0.0,
+            relief_diameter: 3.2,
+            tip_diameter: 2.4,
+            through: false,
+            depth: 8.0,
+            lead: 0.6,
+            rotation: 0.0,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+enum ThreadSystem {
+    Metric,
+    Imperial,
+}
+
+impl ThreadSystem {
+    fn default_size(&self) -> &'static str {
+        match self {
+            Self::Metric => "M3",
+            Self::Imperial => "1/4-20 UNC",
+        }
+    }
+
+    fn dimensions_mm(&self, size: &str) -> Option<(f64, f64)> {
+        match self {
+            Self::Metric => {
+                let pitch = match size {
+                    "M1.5" | "M1.6" | "M1.7" | "M1.8" => 0.35,
+                    "M2" => 0.40,
+                    "M2.2" | "M2.5" => 0.45,
+                    "M3" => 0.50,
+                    "M3.5" => 0.60,
+                    "M4" => 0.70,
+                    "M4.5" => 0.75,
+                    "M5" => 0.80,
+                    "M5.5" => 0.90,
+                    "M6" | "M7" => 1.00,
+                    "M8" | "M9" => 1.25,
+                    "M10" | "M11" => 1.50,
+                    "M12" => 1.75,
+                    _ => return None,
+                };
+                Some((size.strip_prefix('M')?.parse().ok()?, pitch))
+            }
+            Self::Imperial => {
+                // The manifest filters the valid Unified size, pitch, and series combinations.
+                let (designation, series) = size.split_once(' ')?;
+                if !matches!(series, "UNC" | "UNF") {
+                    return None;
+                }
+                let (diameter, pitch) = designation.split_once('-')?;
+                let tpi = pitch.parse::<NonZeroU32>().ok()?;
+                let diameter_inches = if let Some(gauge) = diameter.strip_prefix('#') {
+                    0.060 + 0.013 * f64::from(gauge.parse::<u32>().ok()?)
+                } else {
+                    let (numerator, denominator) = diameter.split_once('/')?;
+                    let denominator = denominator.parse::<NonZeroU32>().ok()?;
+                    f64::from(numerator.parse::<u32>().ok()?) / f64::from(denominator.get())
+                };
+                Some((diameter_inches * 25.4, 25.4 / f64::from(tpi.get())))
+            }
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct FacePick {
+    body: String,
+    index: u64,
+    point: [f64; 3],
+}
+
+#[derive(Deserialize)]
+struct PointPick {
+    sketch: u64,
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Plane {
+    origin: [f64; 3],
+    x_dir: [f64; 3],
+    y_dir: [f64; 3],
+}
+
+struct Plugin;
+
+impl Guest for Plugin {
+    fn execute(entry: String, params: String) -> Result<String, PluginError> {
+        if entry != "pilot-hole" {
+            return Err(invalid("entry", "Choose Pilot Hole."));
+        }
+        let settings: Settings =
+            serde_json::from_str(&params).map_err(|error| invalid("params", error.to_string()))?;
+        Ok(cut_pilot_holes(&settings)?.to_string())
+    }
+}
+
+fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
+    let [pick] = settings.face.as_slice() else {
+        return Err(invalid("face", "Pick one flat face on the body to cut."));
+    };
+    let label = settings
+        .size
+        .as_deref()
+        .unwrap_or(settings.system.default_size());
+    let (relief_diameter, tip_diameter) = if label == "Custom" {
+        (settings.relief_diameter, settings.tip_diameter)
+    } else {
+        let (diameter, pitch) = settings.system.dimensions_mm(label).ok_or_else(|| {
+            invalid(
+                "size",
+                "Choose a screw size from the selected thread system.",
+            )
+        })?;
+        let tip = match label {
+            "M3" => 2.4,
+            "M4" => 3.2,
+            "M5" => 4.0,
+            _ => diameter - 1.1 * pitch,
+        };
+        (diameter + 0.2 + settings.fit, tip + settings.fit)
+    };
+    if relief_diameter - tip_diameter < 0.1 - 1e-9 {
+        return Err(invalid(
+            "tip_diameter",
+            "The rib-tip diameter must be at least 0.10 mm smaller than the relief diameter.",
+        ));
+    }
+    if !settings.through && settings.lead >= settings.depth {
+        return Err(invalid(
+            "lead",
+            "The lead-in must be shorter than the blind hole depth.",
+        ));
+    }
+
+    let faces = run("model.faces", json!({"body": pick.body}))?;
+    let face = faces["faces"]
+        .as_array()
+        .and_then(|faces| {
+            faces
+                .iter()
+                .find(|face| face["index"].as_u64() == Some(pick.index))
+        })
+        .ok_or_else(|| invalid("face", "Pick the entry face again."))?;
+    let face_name = face["name"]
+        .as_str()
+        .ok_or_else(|| invalid("face", "Pick the entry face again."))?;
+    let outward: [f64; 3] = decode(
+        &face["plane_normal"],
+        "face",
+        "Pick a flat face for the hole.",
+    )?;
+
+    let centers = resolve_centers(&settings.center, pick.point)?;
+    let on_entry_face = run(
+        "inspect.classify_points",
+        json!({"body": pick.body, "face": face_name, "points": centers}),
+    )
+    .is_ok_and(|classifications| {
+        classifications["results"]
+            .as_array()
+            .is_some_and(|results| {
+                results.len() == centers.len() && results.iter().all(|point| point["class"] == "on")
+            })
+    });
+    if !on_entry_face {
+        return Err(invalid(
+            "center",
+            "Place every hole center on the selected face, in solid material.",
+        ));
+    }
+    let before = body_volume(&pick.body)?;
+    let (profile, plane) = create_sketch(pick, &format!("{label} pilot profile"))?;
+
+    // Put one rib toward the build plate when the hole axis is horizontal.
+    let down = [-plane.x_dir[2], -plane.y_dir[2]];
+    let base_angle = if down[0].hypot(down[1]) > 1e-6 {
+        down[1].atan2(down[0])
+    } else {
+        0.0
+    };
+    let angle = base_angle + settings.rotation.to_radians();
+    let relief = relief_diameter / 2.0;
+    let tip = tip_diameter / 2.0;
+    let count = centers.len();
+    let mut profiles = Vec::with_capacity(count);
+    for (index, &center) in centers.iter().enumerate() {
+        profiles.push(draw_profile(
+            plane.project(center),
+            relief,
+            tip,
+            angle,
+            index,
+        )?);
+    }
+    let curves: Vec<_> = profiles.iter().flatten().collect();
+    finish_sketch(&curves, count)?;
+
+    // Attach both sketches before either cut changes the entry face.
+    let lead = if settings.lead > 0.0 {
+        let (sketch, lead_plane) = create_sketch(pick, &format!("{label} lead-in profile"))?;
+        let mut mouths = Vec::with_capacity(count);
+        for (index, &center) in centers.iter().enumerate() {
+            let id = format!("mouth{}", hole_suffix(index));
+            run(
+                "sketch.circle.center",
+                json!({"id": id, "center": lead_plane.project(center), "radius": relief}),
+            )?;
+            mouths.push(id);
+        }
+        finish_sketch(&mouths, count)?;
+        Some((sketch, lead_plane, mouths))
+    } else {
+        None
+    };
+
+    let mut cut = json!({
+        "sketch": profile,
+        "profiles": profiles.iter().map(|curves| json!({"curves": curves})).collect::<Vec<_>>(),
+        "name": if count == 1 { format!("{label} self-forming pilot hole") } else { format!("{label} self-forming pilot holes") },
+        "operation": "cut",
+        "direction": plane.inward(outward),
+        "targets": [pick.body],
+    });
+    if settings.through {
+        cut["through_all"] = json!(true);
+    } else {
+        cut["distance"] = json!(format!("{} mm", settings.depth));
+    }
+    let feature = cut_solid(cut)?;
+    if let Some((sketch, lead_plane, mouths)) = lead {
+        // End the cone inside the pilot opening so it blends out before the cone floor.
+        let taper = -((relief - tip + 0.05) / settings.lead).atan().to_degrees();
+        cut_solid(json!({
+            "sketch": sketch, "name": format!("{label} screw lead-in"), "operation": "cut",
+            "profiles": mouths.iter().map(|id| json!({"curves": [id]})).collect::<Vec<_>>(),
+            "direction": lead_plane.inward(outward), "distance": format!("{} mm", settings.lead),
+            "taper": taper, "targets": [pick.body],
+        }))?;
+    }
+    if body_volume(&pick.body)? >= before - 1e-6 {
+        return Err(invalid(
+            "face",
+            "The hole did not remove material from the selected body.",
+        ));
+    }
+    Ok(json!({
+        "body": pick.body, "feature": feature["feature"], "size": label,
+        "relief_diameter_mm": relief_diameter, "rib_tip_diameter_mm": tip_diameter, "through": settings.through,
+        "hole_count": count,
+    }))
+}
+
+fn resolve_centers(
+    picks: &[PointPick],
+    face_point: [f64; 3],
+) -> Result<Vec<[f64; 3]>, PluginError> {
+    if picks.is_empty() {
+        return Ok(vec![face_point]);
+    }
+
+    let mut sketches = BTreeMap::new();
+    let mut centers: Vec<[f64; 3]> = Vec::with_capacity(picks.len());
+    for point in picks {
+        let sketch = match sketches.entry(point.sketch) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                entry.insert(run("sketch.inspect", json!({"sketch": point.sketch}))?)
+            }
+        };
+        let world = sketch["points"]
+            .as_array()
+            .and_then(|points| points.iter().find(|p| p["id"].as_str() == Some(&point.id)))
+            .map(|point| &point["world"])
+            .unwrap_or(&Value::Null);
+        let center: [f64; 3] = decode(
+            world,
+            "center",
+            "Pick existing 2D sketch points on the entry face.",
+        )?;
+        if centers.iter().any(|other| {
+            let delta = std::array::from_fn(|axis| center[axis] - other[axis]);
+            dot(delta, delta) < 1e-12
+        }) {
+            return Err(invalid(
+                "center",
+                "Pick a different location for each hole.",
+            ));
+        }
+        centers.push(center);
+    }
+    Ok(centers)
+}
+
+impl Plane {
+    fn project(&self, point: [f64; 3]) -> [f64; 2] {
+        let delta = std::array::from_fn(|i| point[i] - self.origin[i]);
+        [dot(delta, self.x_dir), dot(delta, self.y_dir)]
+    }
+
+    fn inward(&self, outward: [f64; 3]) -> &'static str {
+        let x = self.x_dir;
+        let y = self.y_dir;
+        let normal = [
+            x[1] * y[2] - x[2] * y[1],
+            x[2] * y[0] - x[0] * y[2],
+            x[0] * y[1] - x[1] * y[0],
+        ];
+        if dot(normal, outward) > 0.0 {
+            "negative"
+        } else {
+            "positive"
+        }
+    }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a.into_iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+fn create_sketch(pick: &FacePick, name: &str) -> Result<(u64, Plane), PluginError> {
+    let result = run(
+        "sketch.create",
+        json!({
+            "plane": {"face": pick.point, "body": pick.body, "index": pick.index},
+            "project_edges": false, "name": name,
+        }),
+    )?;
+    let id = decode(
+        &result["sketch"],
+        "face",
+        "SolidCraft did not return a sketch ID.",
+    )?;
+    let sketch = run("sketch.inspect", json!({"sketch": id}))?;
+    Ok((
+        id,
+        decode(
+            &sketch["world_plane"],
+            "face",
+            "SolidCraft did not return the sketch plane.",
+        )?,
+    ))
+}
+
+fn draw_profile(
+    center: [f64; 2],
+    relief: f64,
+    tip: f64,
+    rotation: f64,
+    index: usize,
+) -> Result<Vec<String>, PluginError> {
+    // Narrow shallow ribs so the tip is always inside the chord between its ends.
+    let half_width = ((relief + tip) / (2.0 * relief))
+        .acos()
+        .min(25_f64.to_radians());
+    let spacing = std::f64::consts::TAU / 3.0;
+    let point = |radius: f64, angle: f64| {
+        [
+            center[0] + radius * angle.cos(),
+            center[1] + radius * angle.sin(),
+        ]
+    };
+    let suffix = hole_suffix(index);
+    let mut ids = Vec::with_capacity(6);
+    for i in 0..3 {
+        let angle = rotation + f64::from(i) * spacing;
+        let arcs = [
+            (
+                format!("rib{}{suffix}", i + 1),
+                point(relief, angle - half_width),
+                point(tip, angle),
+                point(relief, angle + half_width),
+            ),
+            (
+                format!("relief{}{suffix}", i + 1),
+                point(relief, angle + half_width),
+                point(relief, angle + spacing / 2.0),
+                point(relief, angle + spacing - half_width),
+            ),
+        ];
+        for (id, start, through, end) in arcs {
+            run(
+                "sketch.arc.three_point",
+                json!({"id": id, "start": start, "through": through, "end": end}),
+            )?;
+            ids.push(id);
+        }
+    }
+    Ok(ids)
+}
+
+fn hole_suffix(index: usize) -> String {
+    if index == 0 {
+        String::new()
+    } else {
+        format!("_hole{}", index + 1)
+    }
+}
+
+fn finish_sketch(ids: &[impl serde::Serialize], count: usize) -> Result<(), PluginError> {
+    run(
+        "sketch.constraint.fix",
+        json!({"entities": ids, "fixed": true}),
+    )?;
+    let result = run("sketch.finish", json!({}))?;
+    if result["profiles"].as_u64() != Some(count as u64) {
+        if count == 1 {
+            return Err(invalid(
+                "size",
+                "The dimensions must form one closed hole profile.",
+            ));
+        }
+        return Err(invalid(
+            "center",
+            "Each hole must form a separate closed profile. Space the centers farther apart or reduce the diameter.",
+        ));
+    }
+    Ok(())
+}
+
+fn cut_solid(params: Value) -> Result<Value, PluginError> {
+    let feature = run("solid.extrude", params)?;
+    if feature["created_bodies"]
+        .as_array()
+        .is_some_and(|bodies| !bodies.is_empty())
+    {
+        return Err(invalid("face", "The hole would split the selected body."));
+    }
+    Ok(feature)
+}
+
+fn body_volume(body: &str) -> Result<f64, PluginError> {
+    let report = run("inspect.measure", json!({"bodies": [body]}))?;
+    decode(
+        &report["bodies"][0]["volume_mm3"],
+        "face",
+        "Pick a closed solid body.",
+    )
+}
+
+fn run(command: &str, params: Value) -> Result<Value, PluginError> {
+    let reply = commands::run(command, &params.to_string())?;
+    serde_json::from_str(&reply)
+        .map_err(|error| PluginError::Trap(format!("Invalid {command} reply: {error}")))
+}
+
+fn decode<T: serde::de::DeserializeOwned>(
+    value: &Value,
+    field: &str,
+    message: &str,
+) -> Result<T, PluginError> {
+    T::deserialize(value).map_err(|_| invalid(field, message))
+}
+
+fn invalid(field: &str, reason: impl Into<String>) -> PluginError {
+    PluginError::InvalidInput(FieldFailure {
+        field: field.into(),
+        reason: reason.into(),
+    })
+}
+
+export!(Plugin);

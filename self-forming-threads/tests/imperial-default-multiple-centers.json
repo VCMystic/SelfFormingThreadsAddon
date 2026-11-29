@@ -1,0 +1,18 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "system": "Imperial",
+    "center": [
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-center"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-right"}
+    ]
+  },
+  "expect": {
+    "reply": {"result": {
+      "size": "1/4-20 UNC", "hole_count": 2, "relief_diameter_mm": 6.55, "rib_tip_diameter_mm": 4.953
+    }},
+    "model": {"body_count": 2, "total": {"volume_mm3": 7930.92855507}}
+  }
+}
