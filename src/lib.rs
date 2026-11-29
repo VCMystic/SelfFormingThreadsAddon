@@ -21,6 +21,8 @@ struct Settings {
     tip_diameter: f64,
     through: bool,
     depth: f64,
+    clearance_depth: f64,
+    clearance_diameter: f64,
     lead: f64,
     rotation: f64,
 }
@@ -37,6 +39,8 @@ impl Default for Settings {
             tip_diameter: 2.4,
             through: false,
             depth: 8.0,
+            clearance_depth: 0.0,
+            clearance_diameter: 0.0,
             lead: 0.6,
             rotation: 0.0,
         }
@@ -163,12 +167,36 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             "The rib-tip diameter must be at least 0.10 mm smaller than the relief diameter.",
         ));
     }
-    if !settings.through && settings.lead >= settings.depth {
-        return Err(invalid(
-            "lead",
-            "The lead-in must be shorter than the blind hole depth.",
-        ));
+    let clearance_depth = settings.clearance_depth;
+    let rib_start = clearance_depth + settings.lead;
+    if !settings.through && rib_start >= settings.depth {
+        return Err(if clearance_depth > 0.0 {
+            invalid(
+                "clearance_depth",
+                "The clearance and lead-in must leave room for ribs within the blind hole depth.",
+            )
+        } else {
+            invalid(
+                "lead",
+                "The lead-in must be shorter than the blind hole depth.",
+            )
+        });
     }
+    let clearance_diameter = if clearance_depth == 0.0 {
+        0.0
+    } else if settings.clearance_diameter == 0.0 {
+        relief_diameter + 0.3
+    } else {
+        if settings.clearance_diameter < relief_diameter - 1e-9 {
+            return Err(invalid(
+                "clearance_diameter",
+                format!(
+                    "Use a clearance diameter of at least {relief_diameter:.3} mm to cover the pilot hole."
+                ),
+            ));
+        }
+        settings.clearance_diameter
+    };
 
     let faces = run("model.faces", json!({"body": pick.body}))?;
     let face = faces["faces"]
@@ -233,20 +261,24 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     let curves: Vec<_> = profiles.iter().flatten().collect();
     finish_sketch(&curves, count)?;
 
-    // Attach both sketches before either cut changes the entry face.
+    // Attach the profiles before any cut changes the entry face.
     let lead = if settings.lead > 0.0 {
-        let (sketch, lead_plane) = create_sketch(pick, &format!("{label} lead-in profile"))?;
-        let mut mouths = Vec::with_capacity(count);
-        for (index, &center) in centers.iter().enumerate() {
-            let id = format!("mouth{}", hole_suffix(index));
-            run(
-                "sketch.circle.center",
-                json!({"id": id, "center": lead_plane.project(center), "radius": relief}),
-            )?;
-            mouths.push(id);
-        }
-        finish_sketch(&mouths, count)?;
-        Some((sketch, lead_plane, mouths))
+        Some(circle_sketch(
+            pick,
+            &format!("{label} lead-in profile"),
+            &centers,
+            relief,
+        )?)
+    } else {
+        None
+    };
+    let clearance = if clearance_depth > 0.0 {
+        Some(circle_sketch(
+            pick,
+            &format!("{label} bolt clearance profile"),
+            &centers,
+            clearance_diameter / 2.0,
+        )?)
     } else {
         None
     };
@@ -265,15 +297,43 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         cut["distance"] = json!(format!("{} mm", settings.depth));
     }
     let feature = cut_solid(cut)?;
-    if let Some((sketch, lead_plane, mouths)) = lead {
+    if let Some((sketch, cut_plane, profiles)) = clearance {
+        cut_solid(json!({
+            "sketch": sketch, "name": format!("{label} bolt clearance"), "operation": "cut",
+            "profiles": profiles, "direction": cut_plane.inward(outward),
+            "distance": format!("{clearance_depth} mm"), "targets": [pick.body],
+        }))?;
+    }
+    if let Some((sketch, lead_plane, profiles)) = lead {
         // End the cone inside the pilot opening so it blends out before the cone floor.
         let taper = -((relief - tip + 0.05) / settings.lead).atan().to_degrees();
+        let direction = lead_plane.inward(outward);
+        let offset = if direction == "negative" {
+            -clearance_depth
+        } else {
+            clearance_depth
+        };
         cut_solid(json!({
             "sketch": sketch, "name": format!("{label} screw lead-in"), "operation": "cut",
-            "profiles": mouths.iter().map(|id| json!({"curves": [id]})).collect::<Vec<_>>(),
-            "direction": lead_plane.inward(outward), "distance": format!("{} mm", settings.lead),
-            "taper": taper, "targets": [pick.body],
+            "profiles": profiles, "direction": direction, "distance": format!("{} mm", settings.lead),
+            "start_offset": format!("{offset} mm"), "taper": taper, "targets": [pick.body],
         }))?;
+    }
+    if clearance_depth > 0.0 {
+        let probe_depth = if settings.through {
+            rib_start + 0.01
+        } else {
+            rib_start + (0.5 * (settings.depth - rib_start)).min(0.01)
+        };
+        check_ribs(
+            &pick.body,
+            &centers,
+            &plane,
+            outward,
+            angle,
+            (relief + tip) / 2.0,
+            probe_depth,
+        )?;
     }
     if body_volume(&pick.body)? >= before - 1e-6 {
         return Err(invalid(
@@ -284,6 +344,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     Ok(json!({
         "body": pick.body, "feature": feature["feature"], "size": label,
         "relief_diameter_mm": relief_diameter, "rib_tip_diameter_mm": tip_diameter, "through": settings.through,
+        "clearance_depth_mm": clearance_depth, "clearance_diameter_mm": clearance_diameter,
         "hole_count": count,
     }))
 }
@@ -377,6 +438,64 @@ fn create_sketch(pick: &FacePick, name: &str) -> Result<(u64, Plane), PluginErro
             "SolidCraft did not return the sketch plane.",
         )?,
     ))
+}
+
+fn circle_sketch(
+    pick: &FacePick,
+    name: &str,
+    centers: &[[f64; 3]],
+    radius: f64,
+) -> Result<(u64, Plane, Vec<Value>), PluginError> {
+    let (sketch, plane) = create_sketch(pick, name)?;
+    let mut circles = Vec::with_capacity(centers.len());
+    for (index, &center) in centers.iter().enumerate() {
+        let id = format!("mouth{}", hole_suffix(index));
+        run(
+            "sketch.circle.center",
+            json!({"id": id, "center": plane.project(center), "radius": radius}),
+        )?;
+        circles.push(id);
+    }
+    finish_sketch(&circles, centers.len())?;
+    let profiles = circles
+        .into_iter()
+        .map(|id| json!({"curves": [id]}))
+        .collect();
+    Ok((sketch, plane, profiles))
+}
+
+fn check_ribs(
+    body: &str,
+    centers: &[[f64; 3]],
+    plane: &Plane,
+    outward: [f64; 3],
+    angle: f64,
+    radius: f64,
+    depth: f64,
+) -> Result<(), PluginError> {
+    let mut points = Vec::<[f64; 3]>::with_capacity(3 * centers.len());
+    for center in centers {
+        for rib in 0..3 {
+            let (sin, cos) = (angle + f64::from(rib) * std::f64::consts::TAU / 3.0).sin_cos();
+            points.push(std::array::from_fn(|axis| {
+                center[axis] - depth * outward[axis]
+                    + radius * (cos * plane.x_dir[axis] + sin * plane.y_dir[axis])
+            }));
+        }
+    }
+    let report = run(
+        "inspect.classify_points",
+        json!({"body": body, "points": points}),
+    )?;
+    if !report["results"].as_array().is_some_and(|results| {
+        results.len() == points.len() && results.iter().all(|point| point["class"] == "inside")
+    }) {
+        return Err(invalid(
+            "clearance_depth",
+            "Each hole needs solid material for all three ribs below the clearance and lead-in.",
+        ));
+    }
+    Ok(())
 }
 
 fn draw_profile(

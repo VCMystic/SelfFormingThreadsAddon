@@ -1,0 +1,12 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "clearance_depth": 3
+  },
+  "expect": {
+    "reply": {"result": {"hole_count": 1, "clearance_depth_mm": 3, "clearance_diameter_mm": 3.5}},
+    "model": {"body_count": 2, "total": {"volume_mm3": 8336.21044134}}
+  }
+}

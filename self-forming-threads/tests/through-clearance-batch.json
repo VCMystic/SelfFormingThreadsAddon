@@ -1,0 +1,23 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [12, 10, 12]}],
+    "center": [
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-center"},
+      {"type": "external_sketch_point", "sketch": 3, "id": "pilot-right"}
+    ],
+    "through": true,
+    "lead": 0,
+    "clearance_depth": 4,
+    "clearance_diameter": 4
+  },
+  "expect": {
+    "reply": {"result": {"hole_count": 2, "through": true, "clearance_depth_mm": 4, "clearance_diameter_mm": 4}},
+    "model": {
+      "body_count": 2,
+      "total": {"volume_mm3": 8188.45373843},
+      "bodies": [{"name": "Stock", "closed": true}, {"name": "Neighbor", "volume_mm3": 1200}]
+    }
+  }
+}

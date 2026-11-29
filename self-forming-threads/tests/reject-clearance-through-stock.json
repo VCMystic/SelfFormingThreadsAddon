@@ -1,0 +1,11 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "through": true,
+    "lead": 0,
+    "clearance_depth": 12.3
+  },
+  "expect": {"error": "invalid_input", "message": "needs solid material for all three ribs below the clearance"}
+}

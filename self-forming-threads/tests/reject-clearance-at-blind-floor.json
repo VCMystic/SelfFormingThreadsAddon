@@ -1,0 +1,9 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "clearance_depth": 7.5
+  },
+  "expect": {"error": "invalid_input", "message": "must leave room for ribs within the blind hole depth"}
+}

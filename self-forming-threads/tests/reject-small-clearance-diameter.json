@@ -1,0 +1,10 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "clearance_depth": 3,
+    "clearance_diameter": 3
+  },
+  "expect": {"error": "invalid_input", "message": "Use a clearance diameter of at least 3.200 mm"}
+}

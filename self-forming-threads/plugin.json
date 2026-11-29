@@ -1,8 +1,8 @@
 {
   "id": "self-forming-threads",
   "name": "Self-Forming Threads",
-  "version": "0.3.0",
-  "description": "Cut a three-rib pilot hole so a machine screw can form its own thread in an FDM print.",
+  "version": "0.4.0",
+  "description": "Cut three-rib pilot holes with optional bolt clearance so machine screws can form their own threads in FDM prints.",
   "min_host_version": "0.51.2",
   "capabilities": ["commands@0.2"],
   "runtime": {
@@ -130,12 +130,24 @@
             "depth": {
               "type": "number", "title": "Blind depth", "unit": "mm", "default": 8,
               "minimum": 0.2, "maximum": 200,
+              "description": "Total depth measured from the entry face, including any clearance and lead-in.",
               "x-solidcraft-visible-when": {"not": {"field": "through", "eq": true}}
+            },
+            "clearance_depth": {
+              "type": "number", "title": "Clearance depth", "unit": "mm", "default": 0,
+              "minimum": 0, "maximum": 200,
+              "description": "Depth of the smooth bore above the ribs, measured from the entry face. Set to zero to skip it."
+            },
+            "clearance_diameter": {
+              "type": "number", "title": "Clearance diameter", "unit": "mm", "default": 0,
+              "minimum": 0, "maximum": 50,
+              "description": "Diameter of the smooth bore. Set to zero for the pilot relief diameter plus 0.30 mm.",
+              "x-solidcraft-visible-when": {"not": {"field": "clearance_depth", "eq": 0}}
             },
             "lead": {
               "type": "number", "title": "Lead-in depth", "unit": "mm", "default": 0.6,
               "minimum": 0, "maximum": 10,
-              "description": "Length of the tapered entrance. Set to zero to keep all three ribs at the face."
+              "description": "Length of the taper into the ribs, measured from the bottom of the clearance or from the entry face. Set to zero for an abrupt transition."
             },
             "rotation": {
               "type": "number", "title": "Rib rotation", "unit": "deg", "default": 0,
