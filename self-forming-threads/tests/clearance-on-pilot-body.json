@@ -1,0 +1,16 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Stock"}],
+    "clearance_depth": 3
+  },
+  "expect": {
+    "reply": {"result": {"clearance_depth_mm": 3, "clearance_diameter_mm": 3.5}},
+    "model": {
+      "body_count": 2,
+      "bodies": [{"name": "Stock", "volume_mm3": 7136.21044134}, {"name": "Neighbor", "volume_mm3": 1200}]
+    }
+  }
+}

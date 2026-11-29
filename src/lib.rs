@@ -1,13 +1,18 @@
-wit_bindgen::generate!({ path: "wit", world: "command-plugin" });
+wit_bindgen::generate!({ path: "wit", world: "command-dialog-plugin" });
 
 use std::collections::{BTreeMap, btree_map::Entry};
 use std::num::NonZeroU32;
 
 use craft::plugin::commands;
 use craft::plugin::types::{FieldFailure, PluginError};
+use exports::craft::plugin::dialog_provider;
 use exports::craft::plugin::entry::Guest;
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+const HEAD_DIAMETER_ALLOWANCE: f64 = 0.4;
+const HEAD_DEPTH_ALLOWANCE: f64 = 0.1;
+const HEAD_BACKING: f64 = 0.5;
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -24,6 +29,8 @@ struct Settings {
     clearance_depth: f64,
     clearance_bodies: Vec<BodyPick>,
     clearance_diameter: f64,
+    head_style: HeadStyle,
+    head_angle: f64,
     head_depth: f64,
     head_diameter: f64,
     head_face: Vec<FacePick>,
@@ -46,6 +53,8 @@ impl Default for Settings {
             clearance_depth: 0.0,
             clearance_bodies: Vec::new(),
             clearance_diameter: 0.0,
+            head_style: HeadStyle::SocketHead,
+            head_angle: 0.0,
             head_depth: 0.0,
             head_diameter: 0.0,
             head_face: Vec::new(),
@@ -53,6 +62,70 @@ impl Default for Settings {
             rotation: 0.0,
         }
     }
+}
+
+impl Settings {
+    fn screw_size(&self) -> &str {
+        self.size.as_deref().unwrap_or(self.system.default_size())
+    }
+
+    fn pilot_diameters(&self) -> Result<(f64, f64), PluginError> {
+        let size = self.screw_size();
+        if size == "Custom" {
+            return Ok((self.relief_diameter, self.tip_diameter));
+        }
+        let (diameter, pitch) = self.system.dimensions_mm(size).ok_or_else(|| {
+            invalid(
+                "size",
+                "Choose a screw size from the selected thread system.",
+            )
+        })?;
+        let tip = match size {
+            "M3" => 2.4,
+            "M4" => 3.2,
+            "M5" => 4.0,
+            _ => diameter - 1.1 * pitch,
+        };
+        Ok((diameter + 0.2 + self.fit, tip + self.fit))
+    }
+
+    fn clearance_targets(&self, pilot_body: &str) -> Vec<&str> {
+        self.clearance_bodies
+            .iter()
+            .map(|body| body.name.as_str())
+            .filter(|body| *body != pilot_body)
+            .collect()
+    }
+
+    fn shank_diameter(&self, relief: f64, has_upper_bodies: bool) -> Result<f64, PluginError> {
+        if self.clearance_depth == 0.0 && !has_upper_bodies {
+            return Ok(0.0);
+        }
+        if self.clearance_diameter == 0.0 {
+            return Ok(relief + 0.3);
+        }
+        if self.clearance_diameter < relief - 1e-9 {
+            return Err(invalid(
+                "clearance_diameter",
+                format!(
+                    "Use a clearance diameter of at least {relief:.3} mm to cover the pilot hole."
+                ),
+            ));
+        }
+        Ok(self.clearance_diameter)
+    }
+
+    fn opening_diameter(&self, has_upper_bodies: bool) -> Result<f64, PluginError> {
+        let (relief, _) = self.pilot_diameters()?;
+        Ok(self.shank_diameter(relief, has_upper_bodies)?.max(relief))
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+enum HeadStyle {
+    #[serde(rename = "Socket head")]
+    SocketHead,
+    Countersunk,
 }
 
 #[derive(Deserialize)]
@@ -109,6 +182,98 @@ impl ThreadSystem {
             }
         }
     }
+
+    fn socket_head_mm(&self, size: &str) -> Option<(f64, f64)> {
+        let (diameter, _) = self.dimensions_mm(size)?;
+        let head = match self {
+            Self::Metric => {
+                // ISO 4762 plain-head diameters, with estimates between listed sizes.
+                const TABLE: [(f64, f64); 11] = [
+                    (0.0, 0.0),
+                    (1.6, 3.0),
+                    (2.0, 3.8),
+                    (2.5, 4.5),
+                    (3.0, 5.5),
+                    (4.0, 7.0),
+                    (5.0, 8.5),
+                    (6.0, 10.0),
+                    (8.0, 13.0),
+                    (10.0, 16.0),
+                    (12.0, 18.0),
+                ];
+                let pair = TABLE.windows(2).find(|pair| diameter <= pair[1].0)?;
+                let (small, small_head) = pair[0];
+                let (large, large_head) = pair[1];
+                small_head + (diameter - small) / (large - small) * (large_head - small_head)
+            }
+            Self::Imperial => {
+                // ASME B18.3 socket head diameters in inches.
+                let (major, _) = size.split_once('-')?;
+                let inches = match major {
+                    "#0" => 0.096,
+                    "#1" => 0.118,
+                    "#2" => 0.140,
+                    "#3" => 0.161,
+                    "#4" => 0.183,
+                    "#5" => 0.205,
+                    "#6" => 0.226,
+                    "#8" => 0.270,
+                    "#10" => 0.312,
+                    "#12" => 0.324,
+                    "1/4" => 0.375,
+                    "5/16" => 0.469,
+                    "3/8" => 0.562,
+                    "7/16" => 0.656,
+                    "1/2" => 0.750,
+                    "5/8" => 0.938,
+                    "3/4" => 1.125,
+                    _ => return None,
+                };
+                inches * 25.4
+            }
+        };
+        Some((head, diameter))
+    }
+
+    fn countersunk_head_mm(&self, size: &str) -> Option<f64> {
+        let (diameter, _) = self.dimensions_mm(size)?;
+        match self {
+            // ISO 10642 theoretical sharp-corner diameter. Smaller sizes use the same ratio.
+            Self::Metric => Some(2.24 * diameter),
+            Self::Imperial => {
+                // ASME B18.3 flat socket head diameters, with a #12 supplier dimension.
+                let (major, _) = size.split_once('-')?;
+                let inches = match major {
+                    "#0" => 0.138,
+                    "#1" => 0.168,
+                    "#2" => 0.197,
+                    "#3" => 0.226,
+                    "#4" => 0.255,
+                    "#5" => 0.281,
+                    "#6" => 0.307,
+                    "#8" => 0.359,
+                    "#10" => 0.411,
+                    "#12" => 0.438,
+                    "1/4" => 0.531,
+                    "5/16" => 0.656,
+                    "3/8" => 0.781,
+                    "7/16" => 0.844,
+                    "1/2" => 0.938,
+                    "5/8" => 1.188,
+                    "3/4" => 1.438,
+                    _ => return None,
+                };
+                Some(inches * 25.4)
+            }
+        }
+    }
+
+    fn countersink_angle(&self) -> f64 {
+        match self {
+            Self::Metric => 90.0,
+            Self::Imperial => 82.0,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -136,6 +301,29 @@ struct Plane {
     y_dir: [f64; 3],
 }
 
+#[derive(Clone, Copy, Default)]
+struct HeadRecess {
+    depth: f64,
+    diameter: f64,
+    angle: Option<f64>,
+}
+
+impl HeadRecess {
+    fn depth_field(self) -> &'static str {
+        if self.angle.is_some() {
+            "head_diameter"
+        } else {
+            "head_depth"
+        }
+    }
+}
+
+struct HeadSeat<'a> {
+    face: &'a FacePick,
+    centers: Vec<[f64; 3]>,
+    recess: HeadRecess,
+}
+
 struct Plugin;
 
 impl Guest for Plugin {
@@ -149,31 +337,62 @@ impl Guest for Plugin {
     }
 }
 
+impl dialog_provider::Guest for Plugin {
+    fn update_fields(_entry: String, values: String) -> Result<String, PluginError> {
+        let settings: Settings =
+            serde_json::from_str(&values).map_err(|error| invalid("params", error.to_string()))?;
+        let has_clearance_body = !settings.clearance_bodies.is_empty();
+        let has_head_face = !settings.head_face.is_empty();
+        let countersunk = settings.head_style == HeadStyle::Countersunk;
+        let mut fields = json!({
+            "clearance_depth": {"visible": has_clearance_body},
+            "clearance_diameter": {"visible": has_clearance_body},
+            "head_style": {"visible": has_head_face},
+            "head_depth": {"visible": has_head_face && !countersunk},
+            "head_diameter": {"visible": has_head_face},
+            "head_angle": {"visible": has_head_face && countersunk},
+        });
+        if has_clearance_body
+            && settings.clearance_diameter == 0.0
+            && let Ok((relief, _)) = settings.pilot_diameters()
+        {
+            fields["clearance_diameter"]["value"] = json!(relief + 0.3);
+        }
+        if has_head_face {
+            let has_upper_bodies = settings.clearance_bodies.iter().any(|body| {
+                settings
+                    .face
+                    .first()
+                    .is_none_or(|entry| entry.body != body.name)
+            });
+            if settings.head_diameter == 0.0
+                && let Some(diameter) = preset_head_diameter(&settings)
+                && settings
+                    .opening_diameter(has_upper_bodies)
+                    .is_ok_and(|opening| diameter > opening + 1e-9)
+            {
+                fields["head_diameter"]["value"] = json!(diameter + HEAD_DIAMETER_ALLOWANCE);
+            }
+            if countersunk {
+                if settings.head_angle == 0.0 {
+                    fields["head_angle"]["value"] = json!(settings.system.countersink_angle());
+                }
+            } else if settings.head_depth == 0.0
+                && let Ok(Some(depth)) = dialog_head_depth(&settings)
+            {
+                fields["head_depth"]["value"] = json!(depth);
+            }
+        }
+        Ok(fields.to_string())
+    }
+}
+
 fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     let [pick] = settings.face.as_slice() else {
         return Err(invalid("face", "Pick one flat face on the body to cut."));
     };
-    let label = settings
-        .size
-        .as_deref()
-        .unwrap_or(settings.system.default_size());
-    let (relief_diameter, tip_diameter) = if label == "Custom" {
-        (settings.relief_diameter, settings.tip_diameter)
-    } else {
-        let (diameter, pitch) = settings.system.dimensions_mm(label).ok_or_else(|| {
-            invalid(
-                "size",
-                "Choose a screw size from the selected thread system.",
-            )
-        })?;
-        let tip = match label {
-            "M3" => 2.4,
-            "M4" => 3.2,
-            "M5" => 4.0,
-            _ => diameter - 1.1 * pitch,
-        };
-        (diameter + 0.2 + settings.fit, tip + settings.fit)
-    };
+    let label = settings.screw_size();
+    let (relief_diameter, tip_diameter) = settings.pilot_diameters()?;
     if relief_diameter - tip_diameter < 0.1 - 1e-9 {
         return Err(invalid(
             "tip_diameter",
@@ -181,24 +400,35 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         ));
     }
     let clearance_depth = settings.clearance_depth;
-    let clearance_bodies: Vec<_> = settings
-        .clearance_bodies
-        .iter()
-        .map(|body| body.name.as_str())
-        .collect();
-    if clearance_bodies.contains(&pick.body.as_str()) {
-        return Err(invalid(
-            "clearance_bodies",
-            "Pick separate bodies above the entry face for the upward clearance cut.",
-        ));
-    }
+    let clearance_bodies = settings.clearance_targets(&pick.body);
     let inward_clearance = clearance_depth > 0.0;
     let outward_clearance = !clearance_bodies.is_empty();
-    let head_depth = settings.head_depth;
-    let head_in_pilot_body = head_depth > 0.0 && !outward_clearance;
-    let head_sets_lead_start = head_in_pilot_body && head_depth > clearance_depth;
+    let clearance_diameter = settings.shank_diameter(relief_diameter, outward_clearance)?;
+    let opening_diameter = clearance_diameter.max(relief_diameter);
+    let (face_name, outward) = planar_face(pick, "face")?;
+    let centers = resolve_centers(&settings.center, pick.point)?;
+    if !points_on_face(&pick.body, &face_name, &centers) {
+        return Err(invalid(
+            "center",
+            "Place every hole center on the selected face, in solid material.",
+        ));
+    }
+    let head_seat = resolve_head_seat(
+        settings,
+        pick,
+        &clearance_bodies,
+        outward,
+        &centers,
+        opening_diameter,
+    )?;
+    let head = head_seat
+        .as_ref()
+        .map_or(HeadRecess::default(), |seat| seat.recess);
+    let before = body_volume(&pick.body)?;
+    let (profile, plane) = create_sketch(pick, &format!("{label} pilot profile"))?;
+    let head_sets_lead_start = !outward_clearance && head.depth > clearance_depth;
     let lead_start = if head_sets_lead_start {
-        head_depth
+        head.depth
     } else {
         clearance_depth
     };
@@ -206,7 +436,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     if !settings.through && rib_start >= settings.depth {
         return Err(if head_sets_lead_start {
             invalid(
-                "head_depth",
+                head.depth_field(),
                 "The head recess and lead-in must leave room for ribs within the blind hole depth.",
             )
         } else if inward_clearance {
@@ -221,55 +451,6 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             )
         });
     }
-    let clearance_diameter = if !inward_clearance && !outward_clearance {
-        0.0
-    } else if settings.clearance_diameter == 0.0 {
-        relief_diameter + 0.3
-    } else {
-        if settings.clearance_diameter < relief_diameter - 1e-9 {
-            return Err(invalid(
-                "clearance_diameter",
-                format!(
-                    "Use a clearance diameter of at least {relief_diameter:.3} mm to cover the pilot hole."
-                ),
-            ));
-        }
-        settings.clearance_diameter
-    };
-    let opening_diameter = clearance_diameter.max(relief_diameter);
-    let head_diameter = if head_depth > 0.0 {
-        if settings.head_diameter <= opening_diameter + 1e-9 {
-            return Err(invalid(
-                "head_diameter",
-                format!("Use a head recess diameter greater than {opening_diameter:.3} mm."),
-            ));
-        }
-        settings.head_diameter
-    } else {
-        0.0
-    };
-
-    let (face_name, outward) = planar_face(pick, "face")?;
-    let centers = resolve_centers(&settings.center, pick.point)?;
-    if !points_on_face(&pick.body, &face_name, &centers) {
-        return Err(invalid(
-            "center",
-            "Place every hole center on the selected face, in solid material.",
-        ));
-    }
-    let head_seat = if head_depth > 0.0 {
-        Some(resolve_head_face(
-            pick,
-            settings.head_face.first(),
-            &clearance_bodies,
-            outward,
-            &centers,
-        )?)
-    } else {
-        None
-    };
-    let before = body_volume(&pick.body)?;
-    let (profile, plane) = create_sketch(pick, &format!("{label} pilot profile"))?;
 
     // Put one rib toward the build plate when the hole axis is horizontal.
     let down = [-plane.x_dir[2], -plane.y_dir[2]];
@@ -317,23 +498,27 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         None
     };
 
-    if let Some((seat, seat_centers)) = &head_seat {
+    if let Some(seat) = &head_seat {
         let (sketch, points) = create_head_points(
-            seat,
+            seat.face,
             &format!("{label} head recess centers"),
             &settings.center,
-            seat_centers[0],
+            seat.centers[0],
         )?;
         // Start the recess on the intact face before the shank and pilot open it.
-        cut_feature(
-            "solid.hole",
-            json!({
-                "sketch": sketch, "points": points, "type": "simple",
-                "name": format!("{label} bolt head recess"), "targets": [seat.body],
-                "diameter": head_diameter, "depth": format!("{head_depth} mm"),
-            }),
-            "head_depth",
-        )?;
+        let mut cut = json!({
+            "sketch": sketch, "points": points, "type": "simple",
+            "name": format!("{label} bolt head recess"), "targets": [seat.face.body],
+            "diameter": head.diameter, "depth": format!("{} mm", head.depth),
+        });
+        if let Some(angle) = head.angle {
+            cut["type"] = json!("countersink");
+            cut["name"] = json!(format!("{label} countersink"));
+            cut["diameter"] = json!(opening_diameter);
+            cut["cs_diameter"] = json!(head.diameter);
+            cut["cs_angle"] = json!(angle);
+        }
+        cut_feature("solid.hole", cut, head.depth_field())?;
     }
 
     let mut cut = json!({
@@ -416,7 +601,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         )? {
             return Err(invalid(
                 if head_sets_lead_start {
-                    "head_depth"
+                    head.depth_field()
                 } else {
                     "clearance_depth"
                 },
@@ -424,14 +609,14 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             ));
         }
     }
-    if let Some((seat, seat_centers)) = &head_seat {
+    if let Some(seat) = &head_seat {
         check_head_seat(
-            &seat.body,
-            seat_centers,
+            &seat.face.body,
+            &seat.centers,
             &plane,
             outward,
-            (opening_diameter + head_diameter) / 4.0,
-            head_depth,
+            opening_diameter,
+            head,
         )?;
     }
     if body_volume(&pick.body)? >= before - 1e-6 {
@@ -444,7 +629,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         "body": pick.body, "feature": feature["feature"], "size": label,
         "relief_diameter_mm": relief_diameter, "rib_tip_diameter_mm": tip_diameter, "through": settings.through,
         "clearance_depth_mm": clearance_depth, "clearance_diameter_mm": clearance_diameter,
-        "head_depth_mm": head_depth, "head_diameter_mm": head_diameter,
+        "head_depth_mm": head.depth, "head_diameter_mm": head.diameter, "head_angle_deg": head.angle,
         "hole_count": count,
     }))
 }
@@ -497,14 +682,7 @@ impl Plane {
     }
 
     fn inward(&self, outward: [f64; 3]) -> &'static str {
-        let x = self.x_dir;
-        let y = self.y_dir;
-        let normal = [
-            x[1] * y[2] - x[2] * y[1],
-            x[2] * y[0] - x[0] * y[2],
-            x[0] * y[1] - x[1] * y[0],
-        ];
-        if dot(normal, outward) > 0.0 {
+        if dot(cross(self.x_dir, self.y_dir), outward) > 0.0 {
             "negative"
         } else {
             "positive"
@@ -514,6 +692,14 @@ impl Plane {
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+fn cross(x: [f64; 3], y: [f64; 3]) -> [f64; 3] {
+    [
+        x[1] * y[2] - x[2] * y[1],
+        x[2] * y[0] - x[0] * y[2],
+        x[0] * y[1] - x[1] * y[0],
+    ]
 }
 
 fn planar_face(pick: &FacePick, field: &str) -> Result<(String, [f64; 3]), PluginError> {
@@ -717,15 +903,13 @@ fn ribs_present(
     }))
 }
 
-fn check_head_seat(
-    body: &str,
+fn shoulder_points(
     centers: &[[f64; 3]],
     plane: &Plane,
     outward: [f64; 3],
     radius: f64,
     depth: f64,
-) -> Result<(), PluginError> {
-    // Check the annular floor between the head pocket and shank opening.
+) -> Vec<[f64; 3]> {
     let directions = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
     let mut points = Vec::<[f64; 3]>::with_capacity(directions.len() * centers.len());
     for center in centers {
@@ -736,6 +920,236 @@ fn check_head_seat(
             }));
         }
     }
+    points
+}
+
+fn preset_head_diameter(settings: &Settings) -> Option<f64> {
+    let size = settings.screw_size();
+    match settings.head_style {
+        HeadStyle::SocketHead => settings
+            .system
+            .socket_head_mm(size)
+            .map(|(diameter, _)| diameter),
+        HeadStyle::Countersunk => settings.system.countersunk_head_mm(size),
+    }
+}
+
+fn dialog_head_depth(settings: &Settings) -> Result<Option<f64>, PluginError> {
+    let Some(entry) = settings.face.first() else {
+        return Ok(None);
+    };
+    let targets = settings.clearance_targets(&entry.body);
+    let opening = settings.opening_diameter(!targets.is_empty())?;
+    let (_, outward) = planar_face(entry, "face")?;
+    let centers = resolve_centers(&settings.center, entry.point)?;
+    let seat = resolve_head_seat(settings, entry, &targets, outward, &centers, opening)?;
+    Ok(seat.map(|seat| seat.recess.depth))
+}
+
+fn resolve_head_seat<'a>(
+    settings: &'a Settings,
+    entry: &'a FacePick,
+    targets: &[&str],
+    outward: [f64; 3],
+    centers: &[[f64; 3]],
+    opening: f64,
+) -> Result<Option<HeadSeat<'a>>, PluginError> {
+    let selected = settings.head_face.first();
+    let legacy_counterbore =
+        settings.head_style == HeadStyle::SocketHead && settings.head_depth > 0.0;
+    if selected.is_none() && !legacy_counterbore {
+        return Ok(None);
+    }
+    let (face, centers) = resolve_head_face(entry, selected, targets, outward, centers)?;
+    let mut recess = requested_head_dimensions(settings, opening)?;
+    if recess.angle.is_none() && settings.head_depth == 0.0 {
+        let mut backing = HEAD_BACKING;
+        if targets.is_empty() {
+            backing += settings.lead;
+            if !settings.through {
+                recess.depth = recess.depth.min(settings.depth - backing);
+            }
+        }
+        recess.depth = fit_head_depth(
+            &face.body,
+            &centers,
+            outward,
+            (opening + recess.diameter) / 4.0,
+            recess.depth,
+            backing,
+        )?;
+    }
+    Ok(Some(HeadSeat {
+        face,
+        centers,
+        recess,
+    }))
+}
+
+fn requested_head_dimensions(
+    settings: &Settings,
+    opening_diameter: f64,
+) -> Result<HeadRecess, PluginError> {
+    let diameter = if settings.head_diameter == 0.0 {
+        let head = preset_head_diameter(settings).ok_or_else(|| {
+            invalid(
+                "head_diameter",
+                "Enter a head recess diameter for your custom screw.",
+            )
+        })?;
+        if head <= opening_diameter + 1e-9 {
+            return Err(invalid(
+                "head_diameter",
+                "The selected head needs a narrower shank opening to seat correctly.",
+            ));
+        }
+        head + HEAD_DIAMETER_ALLOWANCE
+    } else {
+        settings.head_diameter
+    };
+    if diameter <= opening_diameter + 1e-9 {
+        return Err(invalid(
+            "head_diameter",
+            format!("Use a head recess diameter greater than {opening_diameter:.3} mm."),
+        ));
+    }
+    if settings.head_style == HeadStyle::Countersunk {
+        let angle = if settings.head_angle == 0.0 {
+            settings.system.countersink_angle()
+        } else {
+            settings.head_angle
+        };
+        if !(30.0..=150.0).contains(&angle) {
+            return Err(invalid(
+                "head_angle",
+                "Use an included countersink angle from 30° to 150°.",
+            ));
+        }
+        let depth = (diameter - opening_diameter) / (2.0 * (angle.to_radians() / 2.0).tan());
+        return Ok(HeadRecess {
+            depth,
+            diameter,
+            angle: Some(angle),
+        });
+    }
+    let depth = if settings.head_depth == 0.0 {
+        settings
+            .system
+            .socket_head_mm(settings.screw_size())
+            .map(|(_, height)| height + HEAD_DEPTH_ALLOWANCE)
+            .ok_or_else(|| {
+                invalid(
+                    "head_depth",
+                    "Enter a head recess depth for your custom screw.",
+                )
+            })?
+    } else {
+        settings.head_depth
+    };
+    Ok(HeadRecess {
+        depth,
+        diameter,
+        angle: None,
+    })
+}
+
+fn fit_head_depth(
+    body: &str,
+    centers: &[[f64; 3]],
+    outward: [f64; 3],
+    radius: f64,
+    target: f64,
+    backing: f64,
+) -> Result<f64, PluginError> {
+    let axis = if outward[0].abs() < 0.9 {
+        [1.0, 0.0, 0.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let tangent = std::array::from_fn(|i| axis[i] - dot(axis, outward) * outward[i]);
+    let x_dir = tangent.map(|component| component / dot(tangent, tangent).sqrt());
+    let plane = Plane {
+        origin: [0.0; 3],
+        x_dir,
+        y_dir: cross(outward, x_dir),
+    };
+    let has_backing = |depth| -> Result<bool, PluginError> {
+        let mut points = shoulder_points(centers, &plane, outward, radius, depth);
+        points.extend(shoulder_points(
+            centers,
+            &plane,
+            outward,
+            radius,
+            depth + backing,
+        ));
+        let report = run(
+            "inspect.classify_points",
+            json!({"body": body, "points": points}),
+        )?;
+        Ok(report["results"].as_array().is_some_and(|results| {
+            results.len() == points.len() && results.iter().all(|point| point["class"] == "inside")
+        }))
+    };
+    if target >= 0.1 {
+        if has_backing(target)? {
+            return Ok(target);
+        }
+        let (mut fits, mut too_deep) = (0.0, target);
+        for _ in 0..7 {
+            let depth = (fits + too_deep) / 2.0;
+            if has_backing(depth)? {
+                fits = depth;
+            } else {
+                too_deep = depth;
+            }
+        }
+        if fits >= 0.1 {
+            return Ok(fits);
+        }
+    }
+    Err(invalid(
+        "head_depth",
+        "There is too little material around the shank for an automatic recess. Choose a thicker seat or enter a measured depth.",
+    ))
+}
+
+fn check_head_seat(
+    body: &str,
+    centers: &[[f64; 3]],
+    plane: &Plane,
+    outward: [f64; 3],
+    opening: f64,
+    recess: HeadRecess,
+) -> Result<(), PluginError> {
+    let (points, normal_component) = if let Some(angle) = recess.angle {
+        // Sample both ends of the tapered seat, clear of the trim edges.
+        let near_bottom = 1.0 - (0.005 / recess.depth).min(0.1);
+        let points = [0.25, near_bottom]
+            .into_iter()
+            .flat_map(|fraction| {
+                let diameter = recess.diameter + fraction * (opening - recess.diameter);
+                shoulder_points(
+                    centers,
+                    plane,
+                    outward,
+                    diameter / 2.0,
+                    fraction * recess.depth,
+                )
+            })
+            .collect::<Vec<_>>();
+        (points, (angle.to_radians() / 2.0).sin())
+    } else {
+        (
+            shoulder_points(
+                centers,
+                plane,
+                outward,
+                (opening + recess.diameter) / 4.0,
+                recess.depth,
+            ),
+            1.0,
+        )
+    };
     let report = run(
         "inspect.classify_points",
         json!({"body": body, "points": points}),
@@ -745,12 +1159,16 @@ fn check_head_seat(
             && results.iter().all(|point| {
                 point["class"] == "on"
                     && serde_json::from_value::<[f64; 3]>(point["normal"].clone())
-                        .is_ok_and(|normal| dot(normal, outward) > 1.0 - 1e-9)
+                        .is_ok_and(|normal| (dot(normal, outward) - normal_component).abs() < 1e-8)
             })
     }) {
         return Err(invalid(
-            "head_depth",
-            "Each head recess needs a flat shoulder around the shank hole. Try a shallower recess or smaller diameter.",
+            recess.depth_field(),
+            if recess.angle.is_some() {
+                "Each hole needs material for the full tapered seat. Use a thicker seat or a head with a smaller diameter."
+            } else {
+                "Each head recess needs a flat shoulder around the shank hole. Try a shallower recess or smaller diameter."
+            },
         ));
     }
     Ok(())
@@ -883,3 +1301,73 @@ fn invalid(field: &str, reason: impl Into<String>) -> PluginError {
 }
 
 export!(Plugin);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clearance_fields_follow_their_own_picks() {
+        let cases = [
+            (json!({}), false, false),
+            (
+                json!({"clearance_bodies": [{"name": "Cover"}]}),
+                true,
+                false,
+            ),
+            (
+                json!({"head_face": [{"body": "Cover", "index": 0, "point": [0, 0, 4]}]}),
+                false,
+                true,
+            ),
+            (
+                json!({"clearance_bodies": [], "head_face": [], "head_depth": 4.0}),
+                false,
+                false,
+            ),
+        ];
+        for (values, clearance_visible, head_visible) in cases {
+            let reply = <Plugin as dialog_provider::Guest>::update_fields(
+                "pilot-hole".into(),
+                values.to_string(),
+            )
+            .unwrap();
+            let fields: Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!(fields["clearance_depth"]["visible"], clearance_visible);
+            assert_eq!(fields["clearance_diameter"]["visible"], clearance_visible);
+            assert_eq!(fields["head_depth"]["visible"], head_visible);
+            assert_eq!(fields["head_diameter"]["visible"], head_visible);
+        }
+    }
+
+    #[test]
+    fn countersink_suggestions_leave_manual_settings_alone() {
+        let mut values = json!({
+            "clearance_bodies": [{"name": "Cover"}],
+            "head_face": [{"body": "Cover", "index": 0, "point": [0, 0, 4]}],
+            "head_style": "Countersunk",
+        });
+        let fields = |values: &Value| -> Value {
+            let reply = <Plugin as dialog_provider::Guest>::update_fields(
+                "pilot-hole".into(),
+                values.to_string(),
+            )
+            .unwrap();
+            serde_json::from_str(&reply).unwrap()
+        };
+        let auto = fields(&values);
+        assert_eq!(auto["head_depth"]["visible"], false);
+        assert_eq!(auto["head_angle"]["visible"], true);
+        assert_eq!(auto["head_angle"]["value"], 90.0);
+        assert_eq!(auto["clearance_diameter"]["value"], 3.5);
+        assert!((auto["head_diameter"]["value"].as_f64().unwrap() - 7.12).abs() < 1e-9);
+
+        values["head_angle"] = json!(100);
+        values["head_diameter"] = json!(8);
+        values["clearance_diameter"] = json!(4);
+        let manual = fields(&values);
+        for key in ["clearance_diameter", "head_angle", "head_diameter"] {
+            assert!(manual[key].get("value").is_none());
+        }
+    }
+}

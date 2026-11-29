@@ -1,0 +1,28 @@
+{
+  "entry": "pilot-hole",
+  "design": "stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [12, 10, 12]}],
+    "center": [
+      {"type": "external_sketch_point", "sketch": 5, "id": "left"},
+      {"type": "external_sketch_point", "sketch": 5, "id": "right"}
+    ],
+    "clearance_bodies": [{"type": "body", "name": "Cover"}, {"type": "body", "name": "Unselected"}],
+    "clearance_depth": 3,
+    "lead": 0,
+    "head_face": [{"type": "face", "body": "Unselected", "index": 0, "point": [12, 10, 22]}],
+    "head_style": "Countersunk"
+  },
+  "expect": {
+    "reply": {"result": {"head_angle_deg": 90, "head_depth_mm": 1.81, "head_diameter_mm": 7.12, "hole_count": 2}},
+    "model": {
+      "body_count": 4,
+      "bodies": [
+        {"name": "Base", "closed": true, "volume_mm3": 7072.88867458},
+        {"name": "Cover", "volume_mm3": 1161.51548999},
+        {"name": "Spacer", "volume_mm3": 600},
+        {"name": "Unselected", "closed": true, "volume_mm3": 1113.07366856}
+      ]
+    }
+  }
+}

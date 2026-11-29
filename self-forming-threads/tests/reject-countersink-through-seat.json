@@ -1,0 +1,12 @@
+{
+  "entry": "pilot-hole",
+  "design": "stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [20, 7, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Cover"}, {"type": "body", "name": "Unselected"}],
+    "head_face": [{"type": "face", "body": "Unselected", "index": 0, "point": [20, 7, 22]}],
+    "head_style": "Countersunk",
+    "size": "M4"
+  },
+  "expect": {"error": "invalid_input", "message": "needs material for the full tapered seat"}
+}

@@ -1,0 +1,15 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "head_face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "system": "Imperial",
+    "size": "#4-48 UNF",
+    "head_depth": 3.5
+  },
+  "expect": {
+    "reply": {"result": {"size": "#4-48 UNF", "head_depth_mm": 3.5, "head_diameter_mm": 5.0482}},
+    "model": {"body_count": 2, "bodies": [{"name": "Stock", "closed": true}, {"name": "Neighbor", "volume_mm3": 1200}]}
+  }
+}

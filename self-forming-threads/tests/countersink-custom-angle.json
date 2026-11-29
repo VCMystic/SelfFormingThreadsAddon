@@ -1,0 +1,16 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 3, "point": [15, 0, 6]}],
+    "head_face": [{"type": "face", "body": "Stock", "index": 3, "point": [15, 0, 6]}],
+    "head_style": "Countersunk",
+    "head_angle": 100,
+    "head_diameter": 7.5,
+    "size": "Custom"
+  },
+  "expect": {
+    "reply": {"result": {"head_angle_deg": 100, "head_depth_mm": 1.804064207, "head_diameter_mm": 7.5}},
+    "model": {"body_count": 2, "bodies": [{"name": "Stock", "closed": true}, {"name": "Neighbor", "volume_mm3": 1200}]}
+  }
+}

@@ -8,7 +8,7 @@ I take no credit, this plugin was developed with GPT 6.2 in OpenAI Codex
 
 Requires **SolidCraft desktop 0.51.2 or newer**. If you cloned the repository, [build the installation ZIP](#build-and-test) first.
 
-Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.6.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
+Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.8.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
 
 ## Cut pilot holes
 
@@ -74,11 +74,11 @@ The default 0.60 mm lead-in tapers into the ribs. It starts below any clearance 
 
 ### Bolt clearance
 
-**Clearance depth** cuts a smooth bore from the entry face into the pilot-hole body. Leave it at zero for a pilot hole that starts at the face.
+Select a body under **Clearance bodies** to show **Clearance depth** and **Clearance diameter**. **Clearance depth** cuts a smooth bore from the entry face into the pilot body. To use it on a single part, select the pilot body itself. Leave the depth at zero to skip that bore.
 
-To drill mating parts in place, pick the entry face on the body that should hold the threads. Then use **Clearance bodies above** to select the separate bodies on the screw-entry side of that face. The plugin cuts round through-holes in those bodies at the same centers as the pilot holes, including across gaps. If the entry face is covered, hold the left mouse button over the stack and pick the entry face from **Select Other**. [SolidCraft selection controls](https://github.com/tangency-labs/solidcraft/blob/v0.51.2/docs/control-protocol.md#ui)
+To drill mating parts in place, pick the entry face on the body that should hold the threads. Then select the mating bodies under **Clearance bodies**. The plugin cuts round through-holes in those bodies at the same centers as the pilot holes, including across gaps. If the entry face is covered, hold the left mouse button over the stack and pick the entry face from **Select Other**. [SolidCraft selection controls](https://github.com/tangency-labs/solidcraft/blob/v0.51.2/docs/control-protocol.md#ui)
 
-**Clearance diameter** applies to both cuts. Zero uses the adjusted relief diameter plus 0.30 mm. Enter a diameter to fit a specific fastener or print tolerance.
+**Clearance diameter** applies to both cuts. The dialog fills in the adjusted relief diameter plus 0.30 mm. Edit it to suit your fastener or print tolerance, or enter zero for automatic sizing.
 
 For a blind hole, **Blind depth** is the total cut depth from the entry face. A 3 mm clearance depth in an 8 mm blind hole leaves 5 mm for the lead-in and ribs. For a through hole, set the clearance depth so the part still has material for all three ribs below the transition.
 
@@ -86,11 +86,14 @@ These presets are starting values. Fit and durability still need a test print wi
 
 ### Bolt head recess
 
-**Head recess depth** adds a flat-bottomed counterbore at every hole center. Set it to the measured head height for a nominally flush fit, or increase it to seat the head below the surface. Zero disables the recess. Set **Head recess diameter** to the measured head diameter plus any fit allowance you want.
+Pick a **Head seat face** to add a recess at every hole center. On a single part, use the same face as **Entry face**. For stacked parts, select the mating bodies first, then pick the exposed face on the outermost clearance body. Clear the face selection to skip the recess.
 
-On a single part, the recess starts at **Entry face**. If you want a narrower, smooth shank bore between the recess and the ribs, set **Clearance depth** greater than **Head recess depth**. Both are measured from the entry face.
+Choose a **Head style**. The dialog fills in the suggested dimensions. Edit any value to override it, or enter zero for automatic sizing.
 
-For stacked parts, select the mating bodies under **Clearance bodies above**, then pick the exposed face of the outermost body under **Head seat face**. The recess is measured from that face. Leave enough material below it for the head to bear on the flat shoulder.
+- **Socket head** cuts a flat-bottomed counterbore. The preset depth aims for the head height plus 0.10 mm. The suggested depth can back off on thin parts to leave a shoulder, so the head may sit proud. **Custom** screw sizes need a measured diameter and depth. [Metric socket-head dimensions](https://fullerfasteners.com/tech/iso-4762-12474-specifications-hex-socket-cap-screws/) · [Inch socket-head dimensions](https://www.unbrako.com/images/downloads/Unbrako_US_Product_Guide.pdf) · [#12 socket-head dimensions](https://www.aspenfasteners.com/content/2D_PDF/product91/SO084-N1224X58X0625X0.PDF)
+- **Countersunk** cuts a tapered seat for flat-head screws. The included angle defaults to 90° for metric and 82° for UNC/UNF. Enter the angle for your actual head if it differs. The recess depth follows from the angle, diameter at the face, and shank opening. The seat must be thick enough for the full taper. **Custom** screw sizes need a measured diameter. [ISO 10642 metric head dimensions](https://fullerfasteners.com/tech/iso-10642-specifications-hex-socket-countersunk-head-screws/) · [ASME B18.3 inch head dimensions](https://fullerfasteners.com/tech/ansi-asme-b18-3-specifications-flat-socket-head-cap-screws/)
+
+Automatic sizing adds 0.40 mm to the head diameter for either style. Less common metric sizes use estimated dimensions. On a single part, set **Clearance depth** greater than the recess depth to leave a narrower, smooth shank bore between the recess and the ribs.
 
 ## Build and test
 

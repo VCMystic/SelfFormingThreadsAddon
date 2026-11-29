@@ -1,10 +1,10 @@
 {
   "id": "self-forming-threads",
   "name": "Self-Forming Threads",
-  "version": "0.6.0",
-  "description": "Cut three-rib pilot holes, aligned bolt clearance holes through stacked bodies, and flat-bottomed bolt head recesses.",
+  "version": "0.8.0",
+  "description": "Cut three-rib pilot holes, shank clearance, counterbores, and countersinks with editable automatic sizing.",
   "min_host_version": "0.51.2",
-  "capabilities": ["commands@0.2"],
+  "capabilities": ["commands@0.2", "dialog@0.1"],
   "runtime": {
     "module": "self-forming-threads.wasm",
     "commands": [
@@ -26,6 +26,7 @@
       {
         "name": "pilot-hole",
         "effect": "edit",
+        "dialog_hook": true,
         "input_schema": {
           "type": "object",
           "title": "Pilot Hole",
@@ -136,37 +137,44 @@
               "description": "Total depth measured from the entry face, including any clearance and lead-in.",
               "x-solidcraft-visible-when": {"not": {"field": "through", "eq": true}}
             },
+            "clearance_bodies": {
+              "type": "array", "title": "Clearance bodies",
+              "description": "Pick mating bodies for aligned through-holes. Pick the pilot body to reveal the optional smooth bore into it.",
+              "x-solidcraft-selection": {"version": 1, "accept": ["body"]}
+            },
             "clearance_depth": {
               "type": "number", "title": "Clearance depth", "unit": "mm", "default": 0,
               "minimum": 0, "maximum": 200,
               "description": "Depth of the smooth bore into the pilot-hole body, measured from the entry face. Set to zero to skip it."
-            },
-            "clearance_bodies": {
-              "type": "array", "title": "Clearance bodies above",
-              "description": "Pick separate bodies to cut through on the screw-entry side of the entry face.",
-              "x-solidcraft-selection": {"version": 1, "accept": ["body"]}
             },
             "clearance_diameter": {
               "type": "number", "title": "Clearance diameter", "unit": "mm", "default": 0,
               "minimum": 0, "maximum": 50,
               "description": "Diameter for both clearance cuts. Set to zero for the pilot relief diameter plus 0.30 mm."
             },
+            "head_face": {
+              "type": "array", "title": "Head seat face", "maxItems": 1,
+              "description": "Pick the entry face for a single part or the exposed face of the outermost clearance body. Clear the selection to skip the recess.",
+              "x-solidcraft-selection": {"version": 1, "accept": ["face"]}
+            },
+            "head_style": {
+              "type": "string", "title": "Head style", "default": "Socket head",
+              "enum": ["Socket head", "Countersunk"]
+            },
             "head_depth": {
               "type": "number", "title": "Head recess depth", "unit": "mm", "default": 0,
               "minimum": 0, "maximum": 200,
-              "description": "Depth of the flat-bottomed recess from the face that seats the bolt head. Set to zero to skip it."
+              "description": "Flat-bottomed socket-head recess depth. Edit the suggested value or enter zero for automatic sizing."
             },
             "head_diameter": {
               "type": "number", "title": "Head recess diameter", "unit": "mm", "default": 0,
               "minimum": 0, "maximum": 100,
-              "description": "Enter the bolt head diameter plus your desired clearance. Must be larger than the shank opening.",
-              "x-solidcraft-visible-when": {"not": {"field": "head_depth", "eq": 0}}
+              "description": "Diameter at the seat face. Edit the suggested value or enter zero for automatic sizing."
             },
-            "head_face": {
-              "type": "array", "title": "Head seat face", "maxItems": 1,
-              "description": "For stacked parts, pick the exposed flat face of a clearance body. For a single part, the entry face is used by default.",
-              "x-solidcraft-selection": {"version": 1, "accept": ["face"]},
-              "x-solidcraft-visible-when": {"not": {"field": "head_depth", "eq": 0}}
+            "head_angle": {
+              "type": "number", "title": "Countersink angle", "unit": "deg", "default": 0,
+              "minimum": 0, "maximum": 150,
+              "description": "Included head angle. Defaults to 90° for metric and 82° for imperial. Enter zero to use the thread system default."
             },
             "lead": {
               "type": "number", "title": "Lead-in depth", "unit": "mm", "default": 0.6,

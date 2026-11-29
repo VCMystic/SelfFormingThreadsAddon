@@ -1,0 +1,12 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "head_face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}]
+  },
+  "expect": {
+    "reply": {"result": {"head_depth_mm": 3.1, "head_diameter_mm": 5.9}},
+    "model": {"body_count": 2, "total": {"volume_mm3": 8281.01456824}}
+  }
+}

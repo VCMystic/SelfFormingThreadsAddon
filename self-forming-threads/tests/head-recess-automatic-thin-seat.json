@@ -1,0 +1,21 @@
+{
+  "entry": "pilot-hole",
+  "design": "stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [20, 7, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Cover"}, {"type": "body", "name": "Unselected"}],
+    "head_face": [{"type": "face", "body": "Unselected", "index": 0, "point": [20, 7, 22]}]
+  },
+  "expect": {
+    "reply": {"result": {"head_depth_mm": 1.47734375, "head_diameter_mm": 5.9, "clearance_diameter_mm": 3.5}},
+    "model": {
+      "body_count": 4,
+      "bodies": [
+        {"name": "Base", "volume_mm3": 7144.25845572},
+        {"name": "Cover", "volume_mm3": 1180.757745},
+        {"name": "Spacer", "volume_mm3": 600},
+        {"name": "Unselected", "closed": true, "volume_mm3": 1154.58130778}
+      ]
+    }
+  }
+}
