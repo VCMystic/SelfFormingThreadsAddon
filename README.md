@@ -12,11 +12,33 @@ Open **Preferences → Plugins → Install plugin…** and choose `self-forming-
 
 ## Cut pilot holes
 
-1. From the Model tab’s Plugins menu, open **Self-Forming Threads → pilot-hole**.
-2. Pick one flat entry face. For exact placement or a batch of up to 24 holes, create 2D sketch points on that face, then select them under **Center sketch points**. Each selected point places a hole with the same settings. An empty list places one hole at the face click.
-3. Choose **Metric** or **Imperial** under **Thread system**, then choose the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body.
-4. Use **Rib rotation** to orient the profile if needed. At zero rotation, one rib points toward −Z projected onto the entry face. On a horizontal face, it points along the sketch X axis.
-5. Click **Run**. The plugin adds native sketches and cut features to the timeline. One undo reverses the batch.
+For exact placement or a batch, create and finish a 2D sketch with points on the entry face before opening the plugin.
+
+1. On the **Model** tab, open **Self-Forming Threads** in the **Plugins** group.
+
+   ![Self-Forming Threads button in the Model ribbon](docs/screenshots/Screenshot%202026-11-29%20130156.png)
+
+2. Click **Entry face**, then pick the flat face where the holes should start.
+
+   ![Plugin dialog with the Entry face picker active](docs/screenshots/Screenshot%202026-11-29%20130240.png)
+
+3. Under **Center sketch points**, select up to 24 points. Each point places one hole with the same settings. Leave the list empty to place one hole at the face click.
+
+   ![One center sketch point selected with an M3 blind-hole preview](docs/screenshots/Screenshot%202026-11-29%20130316.png)
+
+4. Choose **Metric** or **Imperial** under **Thread system**, then set the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body.
+5. Use **Rib rotation** to orient the profile if needed. At zero rotation, one rib points toward −Z projected onto the entry face. On a horizontal face, it points along the sketch X axis.
+6. Check the orange **Preview** and click **Run**. The plugin adds native sketches and cut features to the timeline. One undo reverses the batch.
+
+### Preview and finished cut
+
+From above, the M3 preview shows the three ribs just below the round lead-in.
+
+![Top view of the M3 preview showing three ribs around the opening](docs/screenshots/Screenshot%202026-11-29%20130532.png)
+
+After running the plugin, **Inspect → Section** shows the tapered entrance and the bottom of the blind hole.
+
+![Section view of the finished M3 blind hole](docs/screenshots/Screenshot%202026-11-29%20130733.png)
 
 ## Supported sizes
 
@@ -24,6 +46,19 @@ Open **Preferences → Plugins → Install plugin…** and choose `self-forming-
 - **Imperial** shows 35 UNC and UNF choices, from #0-80 UNF through 3/4 inch. Each choice includes its threads per inch and series. [Walter threading compendium](https://cdn2.walter-tools.com/files/a5ea48ae-5fa6-0161-3cb3-0ac22248a0fb/52e83cdf-d0c3-4402-ba25-c66f1f4c29b5/technical-compendium-threading-2024-en.pdf)
 
 Hole dimensions are in millimeters for both systems. **Custom** is available in either list.
+
+<details>
+<summary>Metric and Imperial examples</summary>
+
+**Metric** with M12 × 1.75 selected.
+
+![Metric M12 × 1.75 pilot-hole preview](docs/screenshots/Screenshot%202026-11-29%20130413.png)
+
+**Imperial** with 1/4-20 UNC selected.
+
+![Imperial 1/4-20 UNC pilot-hole preview](docs/screenshots/Screenshot%202026-11-29%20130447.png)
+
+</details>
 
 ### Starting dimensions
 
