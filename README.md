@@ -8,7 +8,7 @@ I take no credit, this plugin was developed with GPT 6.2 in OpenAI Codex
 
 Requires **SolidCraft desktop 0.51.2 or newer**. If you cloned the repository, [build the installation ZIP](#build-and-test) first.
 
-Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.5.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
+Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.6.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
 
 ## Cut pilot holes
 
@@ -26,7 +26,7 @@ For exact placement or a batch, create and finish a 2D sketch with points on the
 
    ![One center sketch point selected with an M3 blind-hole preview](docs/screenshots/Screenshot%202026-11-29%20130316.png)
 
-4. Choose **Metric** or **Imperial** under **Thread system**, then set the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body. For stacked parts or a smooth bore above the ribs, see [Bolt clearance](#bolt-clearance).
+4. Choose **Metric** or **Imperial** under **Thread system**, then set the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body. Add [bolt clearance](#bolt-clearance) or a [bolt head recess](#bolt-head-recess) as needed.
 5. Use **Rib rotation** to orient the profile if needed. At zero rotation, one rib points toward −Z projected onto the entry face. On a horizontal face, it points along the sketch X axis.
 6. Check the orange **Preview** and click **Run**. The plugin adds native sketches and cut features to the timeline. One undo reverses the batch.
 
@@ -70,7 +70,7 @@ Hole dimensions are in millimeters for both systems. **Custom** is available in 
 
 The relief diameter starts at the screw's nominal diameter plus 0.20 mm. The rib-tip diameter is the diameter of the circle tangent to the three rib tips. For the new presets it starts at the nominal diameter minus 1.10 times the pitch. M3, M4, and M5 use the original dimensions shown above. **Diameter adjustment** adds the same amount to both dimensions. Choose **Custom** to edit them independently.
 
-The default 0.60 mm lead-in tapers into the ribs. With a clearance bore, the taper starts at the bottom of the bore. Set the lead-in to zero for the full rib profile at the transition. A fixed-depth cut reaches the far side if the wall is thinner than the chosen depth.
+The default 0.60 mm lead-in tapers into the ribs. It starts below any clearance bore or head recess in the pilot body. Set the lead-in to zero for the full rib profile at the transition. A fixed-depth cut reaches the far side if the wall is thinner than the chosen depth.
 
 ### Bolt clearance
 
@@ -83,6 +83,14 @@ To drill mating parts in place, pick the entry face on the body that should hold
 For a blind hole, **Blind depth** is the total cut depth from the entry face. A 3 mm clearance depth in an 8 mm blind hole leaves 5 mm for the lead-in and ribs. For a through hole, set the clearance depth so the part still has material for all three ribs below the transition.
 
 These presets are starting values. Fit and durability still need a test print with your filament, printer settings, hole orientation and screws. For a quick fit check, compare the default against a diameter adjustment of +0.15 mm on a scrap part printed in the same orientation.
+
+### Bolt head recess
+
+**Head recess depth** adds a flat-bottomed counterbore at every hole center. Set it to the measured head height for a nominally flush fit, or increase it to seat the head below the surface. Zero disables the recess. Set **Head recess diameter** to the measured head diameter plus any fit allowance you want.
+
+On a single part, the recess starts at **Entry face**. If you want a narrower, smooth shank bore between the recess and the ribs, set **Clearance depth** greater than **Head recess depth**. Both are measured from the entry face.
+
+For stacked parts, select the mating bodies under **Clearance bodies above**, then pick the exposed face of the outermost body under **Head seat face**. The recess is measured from that face. Leave enough material below it for the head to bear on the flat shoulder.
 
 ## Build and test
 

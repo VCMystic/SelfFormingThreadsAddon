@@ -1,0 +1,11 @@
+{
+  "entry": "pilot-hole",
+  "design": "stock.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Stock", "index": 0, "point": [15, 10, 12]}],
+    "clearance_depth": 4,
+    "head_depth": 2,
+    "head_diameter": 3.5
+  },
+  "expect": {"error": "invalid_input", "message": "head recess diameter greater than 3.500 mm"}
+}

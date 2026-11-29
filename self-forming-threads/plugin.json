@@ -1,8 +1,8 @@
 {
   "id": "self-forming-threads",
   "name": "Self-Forming Threads",
-  "version": "0.5.0",
-  "description": "Cut three-rib pilot holes for FDM prints and add aligned bolt clearance holes through stacked bodies.",
+  "version": "0.6.0",
+  "description": "Cut three-rib pilot holes, aligned bolt clearance holes through stacked bodies, and flat-bottomed bolt head recesses.",
   "min_host_version": "0.51.2",
   "capabilities": ["commands@0.2"],
   "runtime": {
@@ -15,9 +15,12 @@
       "sketch.inspect",
       "sketch.arc.three_point",
       "sketch.circle.center",
+      "sketch.point",
+      "sketch.project",
       "sketch.constraint.fix",
       "sketch.finish",
-      "solid.extrude"
+      "solid.extrude",
+      "solid.hole"
     ],
     "entries": [
       {
@@ -148,10 +151,27 @@
               "minimum": 0, "maximum": 50,
               "description": "Diameter for both clearance cuts. Set to zero for the pilot relief diameter plus 0.30 mm."
             },
+            "head_depth": {
+              "type": "number", "title": "Head recess depth", "unit": "mm", "default": 0,
+              "minimum": 0, "maximum": 200,
+              "description": "Depth of the flat-bottomed recess from the face that seats the bolt head. Set to zero to skip it."
+            },
+            "head_diameter": {
+              "type": "number", "title": "Head recess diameter", "unit": "mm", "default": 0,
+              "minimum": 0, "maximum": 100,
+              "description": "Enter the bolt head diameter plus your desired clearance. Must be larger than the shank opening.",
+              "x-solidcraft-visible-when": {"not": {"field": "head_depth", "eq": 0}}
+            },
+            "head_face": {
+              "type": "array", "title": "Head seat face", "maxItems": 1,
+              "description": "For stacked parts, pick the exposed flat face of a clearance body. For a single part, the entry face is used by default.",
+              "x-solidcraft-selection": {"version": 1, "accept": ["face"]},
+              "x-solidcraft-visible-when": {"not": {"field": "head_depth", "eq": 0}}
+            },
             "lead": {
               "type": "number", "title": "Lead-in depth", "unit": "mm", "default": 0.6,
               "minimum": 0, "maximum": 10,
-              "description": "Length of the taper into the ribs, measured from the bottom of the clearance or from the entry face. Set to zero for an abrupt transition."
+              "description": "Length of the taper into the ribs. It starts below any clearance bore or head recess in the pilot body. Set to zero for an abrupt transition."
             },
             "rotation": {
               "type": "number", "title": "Rib rotation", "unit": "deg", "default": 0,

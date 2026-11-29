@@ -24,6 +24,9 @@ struct Settings {
     clearance_depth: f64,
     clearance_bodies: Vec<BodyPick>,
     clearance_diameter: f64,
+    head_depth: f64,
+    head_diameter: f64,
+    head_face: Vec<FacePick>,
     lead: f64,
     rotation: f64,
 }
@@ -43,6 +46,9 @@ impl Default for Settings {
             clearance_depth: 0.0,
             clearance_bodies: Vec::new(),
             clearance_diameter: 0.0,
+            head_depth: 0.0,
+            head_diameter: 0.0,
+            head_face: Vec::new(),
             lead: 0.6,
             rotation: 0.0,
         }
@@ -188,9 +194,22 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     }
     let inward_clearance = clearance_depth > 0.0;
     let outward_clearance = !clearance_bodies.is_empty();
-    let rib_start = clearance_depth + settings.lead;
+    let head_depth = settings.head_depth;
+    let head_in_pilot_body = head_depth > 0.0 && !outward_clearance;
+    let head_sets_lead_start = head_in_pilot_body && head_depth > clearance_depth;
+    let lead_start = if head_sets_lead_start {
+        head_depth
+    } else {
+        clearance_depth
+    };
+    let rib_start = lead_start + settings.lead;
     if !settings.through && rib_start >= settings.depth {
-        return Err(if inward_clearance {
+        return Err(if head_sets_lead_start {
+            invalid(
+                "head_depth",
+                "The head recess and lead-in must leave room for ribs within the blind hole depth.",
+            )
+        } else if inward_clearance {
             invalid(
                 "clearance_depth",
                 "The clearance and lead-in must leave room for ribs within the blind hole depth.",
@@ -217,43 +236,38 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         }
         settings.clearance_diameter
     };
+    let opening_diameter = clearance_diameter.max(relief_diameter);
+    let head_diameter = if head_depth > 0.0 {
+        if settings.head_diameter <= opening_diameter + 1e-9 {
+            return Err(invalid(
+                "head_diameter",
+                format!("Use a head recess diameter greater than {opening_diameter:.3} mm."),
+            ));
+        }
+        settings.head_diameter
+    } else {
+        0.0
+    };
 
-    let faces = run("model.faces", json!({"body": pick.body}))?;
-    let face = faces["faces"]
-        .as_array()
-        .and_then(|faces| {
-            faces
-                .iter()
-                .find(|face| face["index"].as_u64() == Some(pick.index))
-        })
-        .ok_or_else(|| invalid("face", "Pick the entry face again."))?;
-    let face_name = face["name"]
-        .as_str()
-        .ok_or_else(|| invalid("face", "Pick the entry face again."))?;
-    let outward: [f64; 3] = decode(
-        &face["plane_normal"],
-        "face",
-        "Pick a flat face for the hole.",
-    )?;
-
+    let (face_name, outward) = planar_face(pick, "face")?;
     let centers = resolve_centers(&settings.center, pick.point)?;
-    let on_entry_face = run(
-        "inspect.classify_points",
-        json!({"body": pick.body, "face": face_name, "points": centers}),
-    )
-    .is_ok_and(|classifications| {
-        classifications["results"]
-            .as_array()
-            .is_some_and(|results| {
-                results.len() == centers.len() && results.iter().all(|point| point["class"] == "on")
-            })
-    });
-    if !on_entry_face {
+    if !points_on_face(&pick.body, &face_name, &centers) {
         return Err(invalid(
             "center",
             "Place every hole center on the selected face, in solid material.",
         ));
     }
+    let head_seat = if head_depth > 0.0 {
+        Some(resolve_head_face(
+            pick,
+            settings.head_face.first(),
+            &clearance_bodies,
+            outward,
+            &centers,
+        )?)
+    } else {
+        None
+    };
     let before = body_volume(&pick.body)?;
     let (profile, plane) = create_sketch(pick, &format!("{label} pilot profile"))?;
 
@@ -303,6 +317,25 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         None
     };
 
+    if let Some((seat, seat_centers)) = &head_seat {
+        let (sketch, points) = create_head_points(
+            seat,
+            &format!("{label} head recess centers"),
+            &settings.center,
+            seat_centers[0],
+        )?;
+        // Start the recess on the intact face before the shank and pilot open it.
+        cut_feature(
+            "solid.hole",
+            json!({
+                "sketch": sketch, "points": points, "type": "simple",
+                "name": format!("{label} bolt head recess"), "targets": [seat.body],
+                "diameter": head_diameter, "depth": format!("{head_depth} mm"),
+            }),
+            "head_depth",
+        )?;
+    }
+
     let mut cut = json!({
         "sketch": profile,
         "profiles": profiles.iter().map(|curves| json!({"curves": curves})).collect::<Vec<_>>(),
@@ -316,11 +349,12 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
     } else {
         cut["distance"] = json!(format!("{} mm", settings.depth));
     }
-    let feature = cut_solid(cut, "face")?;
+    let feature = cut_feature("solid.extrude", cut, "face")?;
     if let Some((sketch, cut_plane, profiles)) = clearance {
         let inward = cut_plane.inward(outward);
         if inward_clearance {
-            cut_solid(
+            cut_feature(
+                "solid.extrude",
                 json!({
                     "sketch": sketch, "name": format!("{label} bolt clearance"), "operation": "cut",
                     "profiles": profiles, "direction": inward,
@@ -335,7 +369,8 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             } else {
                 "negative"
             };
-            cut_solid(
+            cut_feature(
+                "solid.extrude",
                 json!({
                     "sketch": sketch, "name": format!("{label} bolt clearance above"), "operation": "cut",
                     "profiles": profiles, "direction": direction,
@@ -350,11 +385,12 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         let taper = -((relief - tip + 0.05) / settings.lead).atan().to_degrees();
         let direction = lead_plane.inward(outward);
         let offset = if direction == "negative" {
-            -clearance_depth
+            -lead_start
         } else {
-            clearance_depth
+            lead_start
         };
-        cut_solid(
+        cut_feature(
+            "solid.extrude",
             json!({
                 "sketch": sketch, "name": format!("{label} screw lead-in"), "operation": "cut",
                 "profiles": profiles, "direction": direction, "distance": format!("{} mm", settings.lead),
@@ -363,13 +399,13 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             "face",
         )?;
     }
-    if inward_clearance {
+    if lead_start > 0.0 {
         let probe_depth = if settings.through {
             rib_start + 0.01
         } else {
             rib_start + (0.5 * (settings.depth - rib_start)).min(0.01)
         };
-        check_ribs(
+        if !ribs_present(
             &pick.body,
             &centers,
             &plane,
@@ -377,6 +413,25 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             angle,
             (relief + tip) / 2.0,
             probe_depth,
+        )? {
+            return Err(invalid(
+                if head_sets_lead_start {
+                    "head_depth"
+                } else {
+                    "clearance_depth"
+                },
+                "Each hole needs solid material for all three ribs below the clearance and lead-in.",
+            ));
+        }
+    }
+    if let Some((seat, seat_centers)) = &head_seat {
+        check_head_seat(
+            &seat.body,
+            seat_centers,
+            &plane,
+            outward,
+            (opening_diameter + head_diameter) / 4.0,
+            head_depth,
         )?;
     }
     if body_volume(&pick.body)? >= before - 1e-6 {
@@ -389,6 +444,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         "body": pick.body, "feature": feature["feature"], "size": label,
         "relief_diameter_mm": relief_diameter, "rib_tip_diameter_mm": tip_diameter, "through": settings.through,
         "clearance_depth_mm": clearance_depth, "clearance_diameter_mm": clearance_diameter,
+        "head_depth_mm": head_depth, "head_diameter_mm": head_diameter,
         "hole_count": count,
     }))
 }
@@ -460,6 +516,90 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a.into_iter().zip(b).map(|(a, b)| a * b).sum()
 }
 
+fn planar_face(pick: &FacePick, field: &str) -> Result<(String, [f64; 3]), PluginError> {
+    let faces = run("model.faces", json!({"body": pick.body}))?;
+    let face = faces["faces"]
+        .as_array()
+        .and_then(|faces| {
+            faces
+                .iter()
+                .find(|face| face["index"].as_u64() == Some(pick.index))
+        })
+        .ok_or_else(|| invalid(field, "Pick the face again."))?;
+    let name = decode(&face["name"], field, "Pick the face again.")?;
+    let normal = decode(
+        &face["plane_normal"],
+        field,
+        "Pick a flat face for the hole.",
+    )?;
+    Ok((name, normal))
+}
+
+fn points_on_face(body: &str, face: &str, centers: &[[f64; 3]]) -> bool {
+    run(
+        "inspect.classify_points",
+        json!({"body": body, "face": face, "points": centers}),
+    )
+    .is_ok_and(|classifications| {
+        classifications["results"]
+            .as_array()
+            .is_some_and(|results| {
+                results.len() == centers.len()
+                    && results
+                        .iter()
+                        .all(|point| point["class"] == "on" && point["face"] == face)
+            })
+    })
+}
+
+fn resolve_head_face<'a>(
+    entry: &'a FacePick,
+    selected: Option<&'a FacePick>,
+    clearance_bodies: &[&str],
+    outward: [f64; 3],
+    centers: &[[f64; 3]],
+) -> Result<(&'a FacePick, Vec<[f64; 3]>), PluginError> {
+    if clearance_bodies.is_empty() {
+        if selected.is_some_and(|face| face.body != entry.body || face.index != entry.index) {
+            return Err(invalid(
+                "head_face",
+                "Use the entry face for a single-part head recess.",
+            ));
+        }
+        return Ok((entry, centers.to_vec()));
+    }
+    let face = selected
+        .filter(|face| clearance_bodies.contains(&face.body.as_str()))
+        .ok_or_else(|| {
+            invalid(
+                "head_face",
+                "Pick the exposed head seat face on one of the clearance bodies.",
+            )
+        })?;
+    let (face_name, normal) = planar_face(face, "head_face")?;
+    let offset = dot(
+        std::array::from_fn(|axis| face.point[axis] - entry.point[axis]),
+        outward,
+    );
+    if dot(normal, outward) < 1.0 - 1e-9 || offset <= 1e-6 {
+        return Err(invalid(
+            "head_face",
+            "Pick an exposed face above and parallel to the pilot entry face.",
+        ));
+    }
+    let projected: Vec<_> = centers
+        .iter()
+        .map(|center| std::array::from_fn(|axis| center[axis] + offset * outward[axis]))
+        .collect();
+    if !points_on_face(&face.body, &face_name, &projected) {
+        return Err(invalid(
+            "head_face",
+            "Every hole center must reach the selected head seat face.",
+        ));
+    }
+    Ok((face, projected))
+}
+
 fn create_sketch(pick: &FacePick, name: &str) -> Result<(u64, Plane), PluginError> {
     let result = run(
         "sketch.create",
@@ -508,7 +648,48 @@ fn circle_sketch(
     Ok((sketch, plane, profiles))
 }
 
-fn check_ribs(
+fn create_head_points(
+    face: &FacePick,
+    name: &str,
+    picks: &[PointPick],
+    first_center: [f64; 3],
+) -> Result<(u64, Vec<String>), PluginError> {
+    let (sketch, plane) = create_sketch(face, name)?;
+    let result = if picks.is_empty() {
+        run(
+            "sketch.point",
+            json!({"id": "seat", "point": plane.project(first_center)}),
+        )?
+    } else {
+        let refs: Vec<_> = picks
+            .iter()
+            .map(|point| json!({"sketch": point.sketch, "point": point.id}))
+            .collect();
+        run(
+            "sketch.project",
+            json!({"refs": refs, "projection_link": false}),
+        )?
+    };
+    let points: Vec<String> = decode(
+        &result["created"]["points"],
+        "head_face",
+        "SolidCraft could not place the head recess centers.",
+    )?;
+    if points.len() != picks.len().max(1) {
+        return Err(invalid(
+            "head_face",
+            "SolidCraft could not place every head recess center.",
+        ));
+    }
+    run(
+        "sketch.constraint.fix",
+        json!({"entities": points, "fixed": true}),
+    )?;
+    run("sketch.finish", json!({}))?;
+    Ok((sketch, points))
+}
+
+fn ribs_present(
     body: &str,
     centers: &[[f64; 3]],
     plane: &Plane,
@@ -516,7 +697,7 @@ fn check_ribs(
     angle: f64,
     radius: f64,
     depth: f64,
-) -> Result<(), PluginError> {
+) -> Result<bool, PluginError> {
     let mut points = Vec::<[f64; 3]>::with_capacity(3 * centers.len());
     for center in centers {
         for rib in 0..3 {
@@ -531,12 +712,45 @@ fn check_ribs(
         "inspect.classify_points",
         json!({"body": body, "points": points}),
     )?;
-    if !report["results"].as_array().is_some_and(|results| {
+    Ok(report["results"].as_array().is_some_and(|results| {
         results.len() == points.len() && results.iter().all(|point| point["class"] == "inside")
+    }))
+}
+
+fn check_head_seat(
+    body: &str,
+    centers: &[[f64; 3]],
+    plane: &Plane,
+    outward: [f64; 3],
+    radius: f64,
+    depth: f64,
+) -> Result<(), PluginError> {
+    // Check the annular floor between the head pocket and shank opening.
+    let directions = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+    let mut points = Vec::<[f64; 3]>::with_capacity(directions.len() * centers.len());
+    for center in centers {
+        for (x, y) in directions {
+            points.push(std::array::from_fn(|axis| {
+                center[axis] - depth * outward[axis]
+                    + radius * (x * plane.x_dir[axis] + y * plane.y_dir[axis])
+            }));
+        }
+    }
+    let report = run(
+        "inspect.classify_points",
+        json!({"body": body, "points": points}),
+    )?;
+    if !report["results"].as_array().is_some_and(|results| {
+        results.len() == points.len()
+            && results.iter().all(|point| {
+                point["class"] == "on"
+                    && serde_json::from_value::<[f64; 3]>(point["normal"].clone())
+                        .is_ok_and(|normal| dot(normal, outward) > 1.0 - 1e-9)
+            })
     }) {
         return Err(invalid(
-            "clearance_depth",
-            "Each hole needs solid material for all three ribs below the clearance and lead-in.",
+            "head_depth",
+            "Each head recess needs a flat shoulder around the shank hole. Try a shallower recess or smaller diameter.",
         ));
     }
     Ok(())
@@ -618,8 +832,8 @@ fn finish_sketch(ids: &[impl serde::Serialize], count: usize) -> Result<(), Plug
     Ok(())
 }
 
-fn cut_solid(params: Value, field: &str) -> Result<Value, PluginError> {
-    let feature = run("solid.extrude", params)?;
+fn cut_feature(command: &str, params: Value, field: &str) -> Result<Value, PluginError> {
+    let feature = run(command, params)?;
     if feature["created_bodies"]
         .as_array()
         .is_some_and(|bodies| !bodies.is_empty())

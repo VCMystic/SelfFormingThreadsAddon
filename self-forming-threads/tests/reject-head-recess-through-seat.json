@@ -1,0 +1,12 @@
+{
+  "entry": "pilot-hole",
+  "design": "stack.sc",
+  "params": {
+    "face": [{"type": "face", "body": "Base", "index": 0, "point": [8, 7, 12]}],
+    "clearance_bodies": [{"type": "body", "name": "Cover"}],
+    "head_face": [{"type": "face", "body": "Cover", "index": 0, "point": [8, 7, 14]}],
+    "head_depth": 2,
+    "head_diameter": 7
+  },
+  "expect": {"error": "invalid_input", "message": "head recess needs a flat shoulder"}
+}
