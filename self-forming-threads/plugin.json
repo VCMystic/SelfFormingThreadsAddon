@@ -1,7 +1,7 @@
 {
   "id": "self-forming-threads",
   "name": "Self-Forming Threads",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "description": "Cut three-rib pilot holes, shank clearance, counterbores, and countersinks with editable automatic sizing.",
   "min_host_version": "0.51.2",
   "capabilities": ["commands@0.2", "dialog@0.1"],
@@ -21,7 +21,8 @@
       "sketch.constraint.fix",
       "sketch.finish",
       "solid.extrude",
-      "solid.hole"
+      "solid.hole",
+      "timeline.group"
     ],
     "entries": [
       {

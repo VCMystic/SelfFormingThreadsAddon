@@ -34,7 +34,7 @@
     ]
   },
   "expect": {
-    "reply": {"result": {"hole_count": 24, "head_depth_mm": 1.47734375, "head_diameter_mm": 5.9}},
+    "reply": {"result": {"hole_count": 24, "head_depth_mm": 1.47734375, "head_diameter_mm": 5.9, "history_group": 13}},
     "model": {"body_count": 2, "bodies": [{"name": "Base", "closed": true}, {"name": "Cover", "closed": true}]}
   }
 }

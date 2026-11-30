@@ -585,6 +585,10 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         None
     };
 
+    let mut feature_ids = vec![profile];
+    feature_ids.extend(lead.iter().map(|(sketch, _, _)| *sketch));
+    feature_ids.extend(clearance.iter().map(|(sketch, _, _)| *sketch));
+
     if let Some(seat) = &head_seat {
         let (sketch, points) = create_head_points(
             seat.face,
@@ -609,7 +613,8 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             cut["cs_diameter"] = json!(head.diameter);
             cut["cs_angle"] = json!(angle);
         }
-        cut_feature("solid.hole", cut, head.depth_field())?;
+        feature_ids.push(sketch);
+        feature_ids.push(cut_feature("solid.hole", cut, head.depth_field())?);
     }
 
     let purpose = if count == 1 {
@@ -631,10 +636,11 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         cut["distance"] = json!(format!("{} mm", settings.depth));
     }
     let feature = cut_feature("solid.extrude", cut, "face")?;
+    feature_ids.push(feature);
     if let Some((sketch, cut_plane, profiles)) = clearance {
         let inward = cut_plane.inward(outward);
         if inward_clearance {
-            cut_feature(
+            feature_ids.push(cut_feature(
                 "solid.extrude",
                 json!({
                     "sketch": sketch, "name": names.reserve(format!("{label} bolt clearance")), "operation": "cut",
@@ -642,7 +648,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
                     "distance": format!("{clearance_depth} mm"), "targets": [pick.body],
                 }),
                 "face",
-            )?;
+            )?);
         }
         if outward_clearance {
             let direction = if inward == "negative" {
@@ -650,7 +656,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             } else {
                 "negative"
             };
-            cut_feature(
+            feature_ids.push(cut_feature(
                 "solid.extrude",
                 json!({
                     "sketch": sketch, "name": names.reserve(format!("{label} bolt clearance above")), "operation": "cut",
@@ -658,7 +664,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
                     "through_all": true, "targets": clearance_bodies,
                 }),
                 "clearance_bodies",
-            )?;
+            )?);
         }
     }
     if let Some((sketch, lead_plane, profiles)) = lead {
@@ -670,7 +676,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
         } else {
             lead_start
         };
-        cut_feature(
+        feature_ids.push(cut_feature(
             "solid.extrude",
             json!({
                 "sketch": sketch, "name": names.reserve(format!("{label} screw lead-in")), "operation": "cut",
@@ -678,7 +684,7 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
                 "start_offset": format!("{offset} mm"), "taper": taper, "targets": [pick.body],
             }),
             "face",
-        )?;
+        )?);
     }
     if lead_start > 0.0 {
         let probe_depth = if settings.through {
@@ -721,8 +727,17 @@ fn cut_pilot_holes(settings: &Settings) -> Result<Value, PluginError> {
             "The hole did not remove material from the selected body.",
         ));
     }
+    let group = run(
+        "timeline.group",
+        json!({"name": format!("{label} Self-Forming Threads"), "features": feature_ids}),
+    )?;
+    let history_group: u64 = decode(
+        &group["group"],
+        "face",
+        "SolidCraft did not return a History group.",
+    )?;
     Ok(json!({
-        "body": pick.body, "feature": feature["feature"], "size": label,
+        "body": pick.body, "feature": feature, "history_group": history_group, "size": label,
         "relief_diameter_mm": relief_diameter, "rib_tip_diameter_mm": tip_diameter, "through": settings.through,
         "clearance_depth_mm": clearance_depth, "clearance_diameter_mm": clearance_diameter,
         "head_depth_mm": head.depth, "head_diameter_mm": head.diameter, "head_angle_deg": head.angle,
@@ -1363,7 +1378,7 @@ fn finish_sketch(ids: &[impl serde::Serialize], count: usize) -> Result<(), Plug
     Ok(())
 }
 
-fn cut_feature(command: &str, params: Value, field: &str) -> Result<Value, PluginError> {
+fn cut_feature(command: &str, params: Value, field: &str) -> Result<u64, PluginError> {
     let feature = run(command, params)?;
     if feature["created_bodies"]
         .as_array()
@@ -1380,7 +1395,11 @@ fn cut_feature(command: &str, params: Value, field: &str) -> Result<Value, Plugi
             "The cut would remove a selected body entirely.",
         ));
     }
-    Ok(feature)
+    decode(
+        &feature["feature"],
+        field,
+        "SolidCraft did not return a cut feature.",
+    )
 }
 
 fn body_volume(body: &str) -> Result<f64, PluginError> {

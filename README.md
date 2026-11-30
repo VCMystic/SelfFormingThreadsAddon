@@ -8,7 +8,7 @@ I take no credit, this plugin was developed with GPT 6.2 in OpenAI Codex
 
 Requires **SolidCraft desktop 0.51.2 or newer**. If you cloned the repository, [build the installation ZIP](#build-and-test) first.
 
-Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.8.2.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
+Open **Preferences → Plugins → Install plugin…** and choose `self-forming-threads-0.9.0.zip`. Confirm replacement if an earlier version is installed. The plugin requests access to the open design only.
 
 ## Cut pilot holes
 
@@ -28,7 +28,7 @@ For exact placement or a batch, create and finish a 2D sketch with points on the
 
 4. Choose **Metric** or **Imperial** under **Thread system**, then set the screw size, hole depth, and lead-in. Enable **Through all** to cut through the selected body. Add [bolt clearance](#bolt-clearance) or a [bolt head recess](#bolt-head-recess) as needed.
 5. Use **Rib rotation** to orient the profile if needed. At zero rotation, one rib points toward −Z projected onto the entry face. On a horizontal face, it points along the sketch X axis.
-6. Check the orange **Preview** and click **Run**. The plugin adds native sketches and cut features to the timeline. One undo reverses the batch.
+6. Check the orange **Preview** and click **Run**. Each run creates one History folder containing its sketches and cuts. Click the folder’s arrow to collapse it to a single timeline item. One undo reverses the batch.
 
 ### Preview and finished cut
 
